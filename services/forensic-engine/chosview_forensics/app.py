@@ -26,8 +26,12 @@ app = FastAPI(title="ChosView Forensic Engine", version=ENGINE_VERSION, docs_url
 @app.middleware("http")
 async def limit_body(request: Request, call_next):
     cl = request.headers.get("content-length")
-    if cl and cl.isdigit() and int(cl) > MAX_BODY:
-        return JSONResponse({"error": "payload too large"}, status_code=413)
+    if request.method in ("POST", "PUT", "PATCH"):
+        # Bodies must declare their size: a chunked body would bypass the limit below.
+        if not cl or not cl.isdigit():
+            return JSONResponse({"error": "length required"}, status_code=411)
+        if int(cl) > MAX_BODY:
+            return JSONResponse({"error": "payload too large"}, status_code=413)
     started = time.perf_counter()
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"

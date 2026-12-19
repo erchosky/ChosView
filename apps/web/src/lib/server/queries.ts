@@ -49,16 +49,33 @@ export async function sparklines(channelIds: string[], points = 60): Promise<Map
   return new Map(rows.map((r) => [r.channel_id, [...r.v].reverse()]));
 }
 
-export async function globalCounts(): Promise<{
+type GlobalCounts = {
   channels: number;
   monitored: number;
   samples: number;
   sessions: number;
   anomalies: number;
-}> {
-  const [r] = await db()<
-    { channels: number; monitored: number; samples: number; sessions: number; anomalies: number }[]
-  >`
+};
+const g = globalThis as unknown as { __chosviewCounts?: { at: number; value: Promise<GlobalCounts> } };
+const COUNTS_TTL_MS = 60_000;
+
+/**
+ * Instance-wide totals for the home page. Exact counts over the sample table grow with the data, so the
+ * result is shared by all visitors for one minute (a failed query is not cached).
+ */
+export function globalCounts(): Promise<GlobalCounts> {
+  const hit = g.__chosviewCounts;
+  if (hit && Date.now() - hit.at < COUNTS_TTL_MS) return hit.value;
+  const value = queryGlobalCounts();
+  g.__chosviewCounts = { at: Date.now(), value };
+  value.catch(() => {
+    if (g.__chosviewCounts?.value === value) g.__chosviewCounts = undefined;
+  });
+  return value;
+}
+
+async function queryGlobalCounts(): Promise<GlobalCounts> {
+  const [r] = await db()<GlobalCounts[]>`
     SELECT (SELECT count(*)::int FROM channels) AS channels,
            (SELECT count(*)::int FROM monitoring_jobs WHERE status = 'active') AS monitored,
            (SELECT count(*)::int FROM audience_samples) AS samples,

@@ -14,6 +14,7 @@ export interface LoopState {
 export class Scheduler {
   readonly state: Record<string, LoopState> = {};
   private stopping = false;
+  private readonly inFlight = new Set<Promise<unknown>>();
 
   every(name: string, ms: number, fn: () => Promise<unknown>, initialDelay = 0): void {
     const st: LoopState = { lastRun: null, lastError: null, runs: 0, avgMs: null };
@@ -21,13 +22,16 @@ export class Scheduler {
     const run = async () => {
       if (this.stopping) return;
       const started = performance.now();
+      const p = Promise.resolve().then(fn);
+      this.inFlight.add(p);
       try {
-        await fn();
+        await p;
         st.lastError = null;
       } catch (e) {
         st.lastError = (e as Error).message;
         log.error(`${name} failed`, { error: (e as Error).message });
       } finally {
+        this.inFlight.delete(p);
         const took = performance.now() - started;
         st.runs++;
         st.avgMs = st.avgMs === null ? took : st.avgMs * 0.9 + took * 0.1;
@@ -38,7 +42,17 @@ export class Scheduler {
     setTimeout(run, initialDelay).unref();
   }
 
-  stop(): void {
+  /** Stops scheduling and waits (up to `timeoutMs`) for runs in progress, so they can finish their writes. */
+  async stop(timeoutMs = 10_000): Promise<void> {
     this.stopping = true;
+    if (!this.inFlight.size) return;
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([
+      Promise.allSettled([...this.inFlight]),
+      new Promise((r) => {
+        timer = setTimeout(r, timeoutMs);
+      }),
+    ]);
+    clearTimeout(timer);
   }
 }

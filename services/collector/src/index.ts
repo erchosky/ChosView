@@ -139,7 +139,7 @@ async function shutdown(signal: string): Promise<void> {
   if (stopping) return;
   stopping = true;
   log.info('shutting down', { signal });
-  scheduler.stop();
+  await scheduler.stop();
   chat.stop();
   await stats.flush().catch(() => undefined);
   stats.stop();

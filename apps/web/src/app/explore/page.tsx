@@ -14,6 +14,8 @@ import {
   Skeleton,
   channelHref,
   cx,
+  btn,
+  field,
 } from '@/components/ui';
 import { compact, fmt } from '@/lib/format';
 import { db } from '@/lib/server/db';
@@ -74,7 +76,7 @@ export default async function Explore({ searchParams }: { searchParams: Promise<
       {label}
     </Link>
   );
-  const select = 'h-8 rounded-[6px] border border-line-strong bg-surface px-2 text-[13.5px]';
+  const select = cx(field.base, field.sm);
 
   return (
     <div>
@@ -104,9 +106,7 @@ export default async function Explore({ searchParams }: { searchParams: Promise<
                 className={cx(select, 'w-24')}
               />
             </label>
-            <button className="h-8 rounded-[6px] border border-line-strong px-3 text-[13.5px]">
-              Filtrar
-            </button>
+            <button className={cx(btn.base, btn.ghost)}>Filtrar</button>
           </form>
           <div className="grid gap-5 xl:grid-cols-2">
             {(['twitch', 'kick'] as const).map((p) => (
@@ -182,7 +182,7 @@ async function KnownChannels({
           <input type="checkbox" name="monitored" value="1" defaultChecked={sp.monitored === '1'} /> Solo
           monitorizados
         </label>
-        <button className="h-8 rounded-[6px] border border-line-strong px-3 text-[13.5px]">Aplicar</button>
+        <button className={cx(btn.base, btn.ghost)}>Aplicar</button>
       </form>
       <Panel pad={false}>
         {rows.length ? (

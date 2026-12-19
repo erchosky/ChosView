@@ -30,3 +30,16 @@ def test_algorithm_metadata():
     assert r.status_code == 200
     ids = {d["id"] for d in r.json()["detectors"]}
     assert {"robust_jumps", "low_variability", "isolation_forest"} <= ids
+
+
+def test_body_without_length_is_rejected():
+    def chunks():
+        yield b'{"channel_id": "x"}'
+
+    r = client.post("/v1/analyze", content=chunks(), headers={"content-type": "application/json"})
+    assert r.status_code == 411
+
+
+def test_oversized_body_is_rejected():
+    r = client.post("/v1/analyze", content=b"{}", headers={"content-length": str(26 * 1024 * 1024), "content-type": "application/json"})
+    assert r.status_code == 413

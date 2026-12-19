@@ -19,65 +19,84 @@ export const GET = route(async (req: Request) => {
   const wantAlerts = u.searchParams.get('alerts') === '1';
   const sql = db();
   const enc = new TextEncoder();
+
+  let open = true;
   let cleanup: (() => void) | null = null;
+  const close = () => {
+    open = false;
+    cleanup?.();
+    cleanup = null;
+  };
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
-      g.__chosviewSse = (g.__chosviewSse ?? 0) + 1;
       const send = (event: string, data: unknown) => {
+        if (!open) return;
         try {
           controller.enqueue(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
         } catch {
           /* closed */
         }
       };
-      const subs: { unlisten: () => Promise<void> }[] = [];
-      if (channels.size) {
-        subs.push(
-          await sql.listen('chosview_samples', (payload) => {
-            try {
-              const m = JSON.parse(payload) as { c: string; v: number; t: string; s: boolean };
-              if (channels.has(m.c)) send('sample', m);
-            } catch {
-              /* ignore malformed */
-            }
-          }),
-        );
-      }
-      if (wantAlerts) {
-        subs.push(
-          await sql.listen('chosview_alerts', async (id) => {
-            const a = await getAlert(sql, id).catch(() => null);
-            if (a) send('alert', a);
-          }),
-        );
-      }
-      send('ready', { channels: channels.size, alerts: wantAlerts });
-      const ping = setInterval(() => {
-        try {
-          controller.enqueue(enc.encode(`: ping\n\n`));
-        } catch {
-          /* closed */
-        }
-      }, 25_000);
-      cleanup = () => {
-        clearInterval(ping);
-        for (const s of subs) void s.unlisten().catch(() => undefined);
-        g.__chosviewSse = Math.max(0, (g.__chosviewSse ?? 1) - 1);
-      };
+      // Registered first so a client that leaves during setup is still cleaned up.
       req.signal.addEventListener('abort', () => {
-        cleanup?.();
-        cleanup = null;
+        close();
         try {
           controller.close();
         } catch {
           /* already closed */
         }
       });
+      g.__chosviewSse = (g.__chosviewSse ?? 0) + 1;
+      const subs: { unlisten: () => Promise<void> }[] = [];
+      const timer: { ping?: ReturnType<typeof setInterval> } = {};
+      cleanup = () => {
+        clearInterval(timer.ping);
+        for (const s of subs) void s.unlisten().catch(() => undefined);
+        g.__chosviewSse = Math.max(0, (g.__chosviewSse ?? 1) - 1);
+      };
+      try {
+        if (channels.size) {
+          subs.push(
+            await sql.listen('chosview_samples', (payload) => {
+              try {
+                const m = JSON.parse(payload) as { c: string; v: number; t: string; s: boolean };
+                if (channels.has(m.c)) send('sample', m);
+              } catch {
+                /* ignore malformed */
+              }
+            }),
+          );
+        }
+        if (wantAlerts) {
+          subs.push(
+            await sql.listen('chosview_alerts', async (id) => {
+              const a = await getAlert(sql, id).catch(() => null);
+              if (a) send('alert', a);
+            }),
+          );
+        }
+      } catch {
+        close();
+        controller.error(new Error('listen failed'));
+        return;
+      }
+      // The client may have gone away while the LISTENs were being set up.
+      if (!open || req.signal.aborted) {
+        close();
+        return;
+      }
+      send('ready', { channels: channels.size, alerts: wantAlerts });
+      timer.ping = setInterval(() => {
+        try {
+          controller.enqueue(enc.encode(`: ping\n\n`));
+        } catch {
+          close();
+        }
+      }, 25_000);
     },
     cancel() {
-      cleanup?.();
-      cleanup = null;
+      close();
     },
   });
   return new Response(stream, {

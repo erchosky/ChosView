@@ -9,7 +9,7 @@ test.describe('ChosView (simulated platforms)', () => {
 
   test('search autocompletes and opens a channel profile', async ({ page }) => {
     await page.goto('/');
-    const box = page.getByRole('combobox').nth(1);
+    const box = page.getByPlaceholder(/URL de twitch.tv/);
     await box.fill('sim_or');
     const option = page.getByRole('option', { name: /SIM Organic/ }).first();
     await expect(option).toBeVisible();
@@ -21,7 +21,7 @@ test.describe('ChosView (simulated platforms)', () => {
 
   test('pasting a channel URL is parsed without fetching it', async ({ page }) => {
     await page.goto('/');
-    const box = page.getByRole('combobox').nth(1);
+    const box = page.getByPlaceholder(/URL de twitch.tv/);
     await box.fill('https://www.twitch.tv/sim_raid');
     await expect(page.getByRole('option', { name: /SIM Raid/ })).toBeVisible();
   });
@@ -98,5 +98,19 @@ test.describe('API hardening', () => {
     const body = await r.json();
     expect(body.report_version).toBe('chosview-report/1');
     expect(body.methodology.length).toBeGreaterThan(0);
+  });
+  test('rejects inherited report formats and oversized ranges', async ({ request }) => {
+    const known = await (await request.get('/api/search?q=sim_organic')).json();
+    const hit = known.hits[0];
+    const prof = await (await request.get(`/api/channels/${hit.platform}/${hit.login}`)).json();
+    const id = prof.channel.id;
+    expect((await request.get(`/api/reports?channel=${id}&format=toString`)).status()).toBe(400);
+    const from = new Date(Date.now() - 500 * 86400_000).toISOString();
+    expect((await request.get(`/api/series/${id}?from=${from}`)).status()).toBe(400);
+    expect((await request.get(`/api/reports?channel=${id}&from=${from}`)).status()).toBe(400);
+  });
+  test('malformed Referer is a 403, not a server error', async ({ request }) => {
+    const r = await request.post('/api/auth/logout', { headers: { Referer: 'not a url' } });
+    expect(r.status()).toBe(403);
   });
 });

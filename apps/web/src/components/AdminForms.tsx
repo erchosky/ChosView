@@ -2,7 +2,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { api } from '@/lib/client/local';
-import { btn, cx } from './ui';
+import { btn, cx, field } from './ui';
 
 export function LoginForm() {
   const router = useRouter();
@@ -36,7 +36,7 @@ export function LoginForm() {
           autoComplete="username"
           required
           maxLength={64}
-          className="mt-1 h-9 w-full rounded-[6px] border border-line-strong bg-surface px-3 text-text"
+          className={cx(field.base, field.md, 'mt-1 w-full')}
         />
       </label>
       <label className="block text-[13px] text-muted">
@@ -47,7 +47,7 @@ export function LoginForm() {
           autoComplete="current-password"
           required
           maxLength={256}
-          className="mt-1 h-9 w-full rounded-[6px] border border-line-strong bg-surface px-3 text-text"
+          className={cx(field.base, field.md, 'mt-1 w-full')}
         />
       </label>
       {err && (
@@ -121,7 +121,7 @@ export function SettingsForm({
               <input
                 type="number"
                 step={f.step ?? 1}
-                className="mt-1.5 h-9 w-40 rounded-[6px] border border-line-strong bg-surface px-3 text-text"
+                className={cx(field.base, field.md, 'mt-1.5 w-40')}
                 value={Number(state[f.key])}
                 onChange={(e) => setState({ ...state, [f.key]: Number(e.target.value) })}
               />

@@ -2,7 +2,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import type { ChannelSummary } from '@chosview/shared-types';
-import { Avatar, PlatformMark, btn, cx } from './ui';
+import { Avatar, PlatformMark, btn, cx, field } from './ui';
 
 /** Adds channels to the comparison. Resolves search hits to ChosView ids via the profile endpoint. */
 export function ComparePicker({ ids }: { ids: string[] }) {
@@ -48,7 +48,7 @@ export function ComparePicker({ ids }: { ids: string[] }) {
         onChange={(e) => setQ(e.target.value)}
         placeholder="Nombre o URL"
         autoComplete="off"
-        className="h-9 w-full rounded-[6px] border border-line-strong bg-surface px-3 text-[14px]"
+        className={cx(field.base, field.md, 'w-full')}
       />
       {q.trim().length >= 2 && hits.length > 0 && (
         <ul className="absolute z-20 mt-1 w-full overflow-hidden rounded-[8px] border border-line-strong bg-surface">

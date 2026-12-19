@@ -1,5 +1,5 @@
 import 'server-only';
-import { createHmac } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { hitCounter } from '@chosview/database';
 import { isPlatformError } from '@chosview/platform-adapters';
@@ -18,12 +18,15 @@ export function clientIp(h: Headers): string {
   return 'direct';
 }
 
+/**
+ * Without a configured salt (>= 16 chars) a random per-process key is used instead of a constant, so
+ * hashes can never be reversed by brute-forcing the IPv4 space; rate-limit buckets then reset on restart.
+ */
+const IP_KEY = env.hashSalt.length >= 16 ? env.hashSalt : randomBytes(32).toString('hex');
+
 /** IPs are never stored in clear: salted HMAC, truncated. */
 export function ipHash(h: Headers): string {
-  return createHmac('sha256', env.hashSalt || 'chosview')
-    .update(clientIp(h))
-    .digest('hex')
-    .slice(0, 20);
+  return createHmac('sha256', IP_KEY).update(clientIp(h)).digest('hex').slice(0, 20);
 }
 
 export class HttpError extends Error {
@@ -52,10 +55,17 @@ export async function rateLimit(
 }
 
 /** CSRF defence for state-changing requests: same-origin check on Origin (or Referer) + JSON body. */
+function refererOrigin(referer: string | null): string | null {
+  if (!referer) return null;
+  try {
+    return new URL(referer).origin;
+  } catch {
+    return null;
+  }
+}
+
 export function assertSameOrigin(req: Request): void {
-  const origin =
-    req.headers.get('origin') ??
-    (req.headers.get('referer') ? new URL(req.headers.get('referer')!).origin : null);
+  const origin = req.headers.get('origin') ?? refererOrigin(req.headers.get('referer'));
   const host = req.headers.get('host');
   const allowed = new Set([env.publicOrigin]);
   if (host) {
@@ -68,13 +78,31 @@ export function assertSameOrigin(req: Request): void {
 export async function readJson<T>(req: Request, maxBytes = 32_000): Promise<T> {
   if (!(req.headers.get('content-type') ?? '').includes('application/json'))
     throw new HttpError(415, 'Se esperaba application/json');
+  const declared = Number(req.headers.get('content-length') ?? NaN);
+  if (Number.isFinite(declared) && declared > maxBytes) throw new HttpError(413, 'Cuerpo demasiado grande');
   const text = await req.text();
-  if (text.length > maxBytes) throw new HttpError(413, 'Cuerpo demasiado grande');
+  if (Buffer.byteLength(text) > maxBytes) throw new HttpError(413, 'Cuerpo demasiado grande');
   try {
     return JSON.parse(text) as T;
   } catch {
     throw new HttpError(400, 'JSON no válido');
   }
+}
+
+/** Longest period any endpoint accepts (matches the custom range of the channel page). */
+export const MAX_RANGE_MS = 400 * 86400_000;
+
+/** Parses ?from=&to= (ISO dates) with a default window ending now; rejects inverted or oversized ranges. */
+export function parseRange(url: URL, defaultMs: number): { from: Date; to: Date } {
+  const to = url.searchParams.get('to') ? new Date(url.searchParams.get('to')!) : new Date();
+  const from = url.searchParams.get('from')
+    ? new Date(url.searchParams.get('from')!)
+    : new Date(to.getTime() - defaultMs);
+  if (!Number.isFinite(from.getTime()) || !Number.isFinite(to.getTime()) || from >= to)
+    throw new HttpError(400, 'Rango no válido');
+  if (to.getTime() - from.getTime() > MAX_RANGE_MS)
+    throw new HttpError(400, 'El rango no puede superar los 400 días');
+  return { from, to };
 }
 
 const PLATFORM_ERRORS: Record<string, [number, string]> = {

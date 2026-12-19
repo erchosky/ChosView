@@ -234,6 +234,13 @@ export const btn = {
   danger: 'border border-danger/60 text-danger hover:bg-danger/10',
 };
 
+/** Shared look for text inputs and selects (sizes: sm = h-8, md = h-9). */
+export const field = {
+  base: 'rounded-[6px] border border-line-strong bg-surface text-text placeholder:text-muted transition-colors hover:border-muted focus-visible:border-accent',
+  sm: 'h-8 px-2 text-[13.5px]',
+  md: 'h-9 px-3 text-[14px]',
+};
+
 export function ButtonLink({
   href,
   children,

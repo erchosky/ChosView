@@ -1,7 +1,7 @@
 'use client';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
-import { cx } from './ui';
+import { cx, field } from './ui';
 
 const OPTS = [
   ['24h', '24 h'],
@@ -78,7 +78,7 @@ export function RangePicker({ current }: { current: string }) {
               type="datetime-local"
               value={from}
               onChange={(e) => setFrom(e.target.value)}
-              className="h-8 rounded-[6px] border border-line-strong bg-surface px-2 text-text"
+              className={cx(field.base, field.sm)}
               required
             />
           </label>
@@ -88,7 +88,7 @@ export function RangePicker({ current }: { current: string }) {
               type="datetime-local"
               value={to}
               onChange={(e) => setTo(e.target.value)}
-              className="h-8 rounded-[6px] border border-line-strong bg-surface px-2 text-text"
+              className={cx(field.base, field.sm)}
               required
             />
           </label>

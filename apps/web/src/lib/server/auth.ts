@@ -2,6 +2,7 @@ import 'server-only';
 import { randomBytes, scrypt as scryptCb, timingSafeEqual, createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { cookies } from 'next/headers';
+import { cache } from 'react';
 import { createUserSession, deleteUserSession, findUser, getUserSession } from '@chosview/database';
 import { db } from './db';
 import { env } from './env';
@@ -70,7 +71,8 @@ export async function login(
   return { username: user.username, role: user.role, csrf };
 }
 
-export async function currentUser(): Promise<{
+/** Session lookup, memoised per request (layouts, pages and components share one DB round trip). */
+export const currentUser = cache(async function currentUser(): Promise<{
   username: string;
   role: 'admin' | 'analyst';
   csrf: string;
@@ -80,7 +82,7 @@ export async function currentUser(): Promise<{
   if (!token || token.length > 100) return null;
   const s = await getUserSession(db(), sha(token));
   return s ? { username: s.username, role: s.role, csrf: s.csrf_token } : null;
-}
+});
 
 export async function logout(): Promise<void> {
   const jar = await cookies();
