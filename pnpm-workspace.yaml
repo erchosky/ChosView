@@ -1,0 +1,10 @@
+packages:
+  - apps/*
+  - packages/*
+  - services/collector
+allowBuilds:
+  esbuild: true
+minimumReleaseAgeExclude:
+  - '@playwright/test@1.66.1'
+  - playwright-core@1.66.1
+  - playwright@1.66.1

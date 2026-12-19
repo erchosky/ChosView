@@ -1,0 +1,353 @@
+'use client';
+import { useEffect, useRef, useState } from 'react';
+import * as echarts from 'echarts/core';
+import { BarChart, LineChart, ScatterChart } from 'echarts/charts';
+import {
+  DataZoomComponent,
+  GridComponent,
+  LegendComponent,
+  MarkAreaComponent,
+  MarkLineComponent,
+  TooltipComponent,
+} from 'echarts/components';
+import { CanvasRenderer } from 'echarts/renderers';
+import type { EChartsCoreOption } from 'echarts/core';
+
+echarts.use([
+  LineChart,
+  BarChart,
+  ScatterChart,
+  GridComponent,
+  TooltipComponent,
+  DataZoomComponent,
+  LegendComponent,
+  MarkAreaComponent,
+  MarkLineComponent,
+  CanvasRenderer,
+]);
+
+function palette() {
+  const s = getComputedStyle(document.documentElement);
+  const v = (n: string) => s.getPropertyValue(n).trim();
+  return {
+    text: v('--text'),
+    muted: v('--muted'),
+    line: v('--line'),
+    surface: v('--surface'),
+    accent: v('--accent'),
+    danger: v('--danger'),
+    warn: v('--warn'),
+    twitch: v('--twitch'),
+    kick: v('--kick-ink'),
+    sev: { mild: v('--sev-mild'), moderate: v('--sev-moderate'), significant: v('--sev-significant') },
+  };
+}
+type Pal = ReturnType<typeof palette>;
+
+function useChart(build: (p: Pal) => EChartsCoreOption, deps: unknown[], height: number) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [themeTick, setThemeTick] = useState(0);
+  useEffect(() => {
+    const on = () => setThemeTick((t) => t + 1);
+    window.addEventListener('chosview:theme', on);
+    return () => window.removeEventListener('chosview:theme', on);
+  }, []);
+  useEffect(() => {
+    if (!ref.current) return;
+    const chart = echarts.init(ref.current, undefined, { renderer: 'canvas' });
+    chart.setOption(build(palette()));
+    const ro = new ResizeObserver(() => chart.resize());
+    ro.observe(ref.current);
+    return () => {
+      ro.disconnect();
+      chart.dispose();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [...deps, themeTick]);
+  return <div ref={ref} style={{ height }} className="w-full" />;
+}
+
+const nf = new Intl.NumberFormat('es-ES');
+const tfmt = (ms: number) =>
+  new Intl.DateTimeFormat('es-ES', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(ms));
+
+function axisBase(p: Pal) {
+  return {
+    axisLine: { lineStyle: { color: p.line } },
+    axisLabel: { color: p.muted, fontSize: 11 },
+    splitLine: { lineStyle: { color: p.line, opacity: 0.5 } },
+  };
+}
+
+export interface TracePoint {
+  t: string;
+  v: number;
+  stale?: boolean;
+  min?: number;
+  max?: number;
+}
+export interface TraceBand {
+  start: string;
+  end: string;
+  severity: number;
+  label: string;
+  index: number;
+}
+export interface TraceEvent {
+  t: string;
+  label: string;
+}
+
+/** The signature ChosView view: audience trace with anomaly bands (numbered evidence) and recorded events. */
+export function TraceChart({
+  points,
+  bands = [],
+  events = [],
+  height = 320,
+  chat,
+}: {
+  points: TracePoint[];
+  bands?: TraceBand[];
+  events?: TraceEvent[];
+  height?: number;
+  chat?: { t: string; v: number }[];
+}) {
+  return useChart(
+    (p) => ({
+      animationDuration: 900,
+      grid: { left: 56, right: chat?.length ? 56 : 18, top: 26, bottom: 54 },
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: p.surface,
+        borderColor: p.line,
+        textStyle: { color: p.text, fontSize: 12 },
+        valueFormatter: (v: unknown) => (typeof v === 'number' ? nf.format(v) : String(v)),
+      },
+      legend: chat?.length
+        ? {
+            top: 0,
+            right: 0,
+            textStyle: { color: p.muted, fontSize: 11 },
+            data: ['Espectadores', 'Mensajes/min'],
+          }
+        : undefined,
+      xAxis: { type: 'time', ...axisBase(p), splitLine: { show: false } },
+      yAxis: [
+        {
+          type: 'value',
+          ...axisBase(p),
+          axisLabel: {
+            color: p.muted,
+            fontSize: 11,
+            formatter: (v: number) => new Intl.NumberFormat('es-ES', { notation: 'compact' }).format(v),
+          },
+        },
+        ...(chat?.length ? [{ type: 'value', ...axisBase(p), splitLine: { show: false } }] : []),
+      ],
+      dataZoom: [
+        { type: 'inside' },
+        {
+          type: 'slider',
+          height: 20,
+          bottom: 8,
+          borderColor: p.line,
+          textStyle: { color: p.muted },
+          fillerColor: 'rgba(240,180,41,0.12)',
+        },
+      ],
+      series: [
+        {
+          name: 'Espectadores',
+          type: 'line',
+          showSymbol: false,
+          sampling: 'lttb',
+          lineStyle: { width: 1.6, color: p.accent },
+          areaStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: 'rgba(240,180,41,0.22)' },
+              { offset: 1, color: 'rgba(240,180,41,0)' },
+            ]),
+          },
+          data: points.map((x) => [x.t, x.v]),
+          markArea: {
+            silent: false,
+            data: bands.map((b) => [
+              {
+                name: String(b.index),
+                xAxis: b.start,
+                itemStyle: {
+                  color:
+                    b.severity >= 0.6 ? p.sev.significant : b.severity >= 0.3 ? p.sev.moderate : p.sev.mild,
+                  opacity: 0.14,
+                },
+                label: {
+                  show: true,
+                  position: 'insideTop',
+                  color: p.text,
+                  fontSize: 11,
+                  fontWeight: 600,
+                  formatter: `#${b.index}`,
+                },
+              },
+              { xAxis: b.end },
+            ]),
+          },
+          markLine: {
+            symbol: 'none',
+            silent: true,
+            label: { color: p.muted, fontSize: 10, formatter: '{b}', position: 'insideEndTop' },
+            lineStyle: { color: p.muted, type: 'dashed', width: 1 },
+            data: events.map((e) => ({ name: e.label, xAxis: e.t })),
+          },
+        },
+        {
+          name: 'Muestras en caché',
+          type: 'scatter',
+          symbolSize: 5,
+          itemStyle: { color: p.muted },
+          data: points.filter((x) => x.stale).map((x) => [x.t, x.v]),
+          tooltip: { valueFormatter: (v: unknown) => `${nf.format(Number(v))} (posible caché)` },
+        },
+        ...(chat?.length
+          ? [
+              {
+                name: 'Mensajes/min',
+                type: 'bar',
+                yAxisIndex: 1,
+                barMaxWidth: 4,
+                itemStyle: { color: p.muted, opacity: 0.45 },
+                data: chat.map((c) => [c.t, c.v]),
+              },
+            ]
+          : []),
+      ],
+    }),
+    [points, bands, events, chat],
+    height,
+  );
+}
+
+export function Sparkline({
+  values,
+  height = 36,
+  color,
+}: {
+  values: number[];
+  height?: number;
+  color?: 'accent' | 'twitch' | 'kick';
+}) {
+  return useChart(
+    (p) => ({
+      animation: false,
+      grid: { left: 0, right: 0, top: 2, bottom: 2 },
+      xAxis: { type: 'category', show: false, data: values.map((_, i) => i) },
+      yAxis: { type: 'value', show: false, scale: true },
+      series: [
+        {
+          type: 'line',
+          showSymbol: false,
+          data: values,
+          lineStyle: {
+            width: 1.4,
+            color: color === 'twitch' ? p.twitch : color === 'kick' ? p.kick : p.accent,
+          },
+        },
+      ],
+    }),
+    [values.join(',')],
+    height,
+  );
+}
+
+export interface CompareSeries {
+  name: string;
+  platform: 'twitch' | 'kick';
+  points: [string, number][];
+}
+
+const SERIES_COLORS = ['#f0b429', '#7aa7ff', '#e5484d', '#46c08a', '#c38cff', '#5ad1e6'];
+
+export function CompareChart({
+  series,
+  height = 340,
+  unit,
+}: {
+  series: CompareSeries[];
+  height?: number;
+  unit: string;
+}) {
+  return useChart(
+    (p) => ({
+      animationDuration: 700,
+      grid: { left: 56, right: 18, top: 34, bottom: 54 },
+      legend: { top: 0, left: 0, textStyle: { color: p.text, fontSize: 12 } },
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: p.surface,
+        borderColor: p.line,
+        textStyle: { color: p.text, fontSize: 12 },
+        valueFormatter: (v: unknown) => `${nf.format(Math.round(Number(v) * 10) / 10)}${unit}`,
+      },
+      xAxis: { type: 'time', ...axisBase(p), splitLine: { show: false } },
+      yAxis: { type: 'value', ...axisBase(p) },
+      dataZoom: [
+        { type: 'inside' },
+        { type: 'slider', height: 20, bottom: 8, borderColor: p.line, textStyle: { color: p.muted } },
+      ],
+      series: series.map((s, i) => ({
+        name: s.name,
+        type: 'line',
+        showSymbol: false,
+        sampling: 'lttb',
+        lineStyle: {
+          width: 1.6,
+          color: SERIES_COLORS[i % SERIES_COLORS.length],
+          type: s.platform === 'kick' ? 'solid' : 'solid',
+        },
+        itemStyle: { color: SERIES_COLORS[i % SERIES_COLORS.length] },
+        data: s.points,
+      })),
+    }),
+    [series, unit],
+    height,
+  );
+}
+
+export function Bars({
+  labels,
+  values,
+  height = 220,
+  unit = '',
+}: {
+  labels: string[];
+  values: number[];
+  height?: number;
+  unit?: string;
+}) {
+  return useChart(
+    (p) => ({
+      grid: { left: 48, right: 12, top: 12, bottom: 36 },
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: p.surface,
+        borderColor: p.line,
+        textStyle: { color: p.text, fontSize: 12 },
+        valueFormatter: (v: unknown) => `${nf.format(Number(v))}${unit}`,
+      },
+      xAxis: { type: 'category', data: labels, ...axisBase(p), splitLine: { show: false } },
+      yAxis: { type: 'value', ...axisBase(p) },
+      series: [
+        {
+          type: 'bar',
+          data: values,
+          barMaxWidth: 22,
+          itemStyle: { color: p.accent, borderRadius: [3, 3, 0, 0] },
+        },
+      ],
+    }),
+    [labels.join('|'), values.join(',')],
+    height,
+  );
+}
+
+export { tfmt };

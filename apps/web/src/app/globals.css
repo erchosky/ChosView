@@ -1,0 +1,212 @@
+@import 'tailwindcss';
+
+/* ChosView tokens. Dark is the default; [data-theme='light'] swaps the palette. */
+:root {
+  --bg: #0e1424;
+  --bg-sunk: #0a0f1c;
+  --surface: #151c2f;
+  --surface-2: #1b2339;
+  --line: #26304a;
+  --line-strong: #34405f;
+  --text: #e6e9f2;
+  --text-2: #b3bad0;
+  --muted: #8a93ad;
+  --accent: #f0b429;
+  --accent-ink: #1a1405;
+  --accent-soft: rgba(240, 180, 41, 0.14);
+  --danger: #e5484d;
+  --warn: #f08c29;
+  --ok: #46c08a;
+  --twitch: #9146ff;
+  --kick: #53fc18;
+  --kick-ink: #53fc18;
+  --sev-mild: #d9b44a;
+  --sev-moderate: #f08c29;
+  --sev-significant: #e5484d;
+  --focus: #7aa7ff;
+  color-scheme: dark;
+}
+
+[data-theme='light'] {
+  --bg: #f3f5fa;
+  --bg-sunk: #e8ecf4;
+  --surface: #ffffff;
+  --surface-2: #f6f8fc;
+  --line: #d9deea;
+  --line-strong: #c2c9da;
+  --text: #121a2e;
+  --text-2: #36415c;
+  --muted: #5f6a85;
+  --accent: #b7791f;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(183, 121, 31, 0.12);
+  --danger: #c8333a;
+  --warn: #c76a12;
+  --ok: #1f8a5b;
+  --kick-ink: #2a7d0a;
+  --sev-mild: #a8841c;
+  --sev-moderate: #c76a12;
+  --sev-significant: #c8333a;
+  --focus: #2f5fd0;
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-sunk: var(--bg-sunk);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-text: var(--text);
+  --color-text-2: var(--text-2);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --color-warn: var(--warn);
+  --color-ok: var(--ok);
+  --color-twitch: var(--twitch);
+  --color-kick: var(--kick);
+  --color-kick-ink: var(--kick-ink);
+  --font-sans: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+}
+
+html {
+  background: var(--bg);
+  color: var(--text);
+  font-feature-settings:
+    'tnum' 1,
+    'ss01' 1;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  min-height: 100dvh;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+::selection {
+  background: var(--accent-soft);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Trace backdrop: faint seismograph grid used behind the hero search. */
+.trace-grid {
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--line) 55%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--line) 35%, transparent) 1px, transparent 1px);
+  background-size:
+    48px 100%,
+    100% 32px;
+}
+
+.skeleton {
+  background: linear-gradient(90deg, var(--surface-2) 0%, var(--line) 50%, var(--surface-2) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+  border-radius: 6px;
+}
+
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes trace-in {
+  from {
+    stroke-dashoffset: var(--len, 2000);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.trace-draw {
+  stroke-dasharray: var(--len, 2000);
+  animation: trace-in 1.6s cubic-bezier(0.3, 0.7, 0.2, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+table.data {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+table.data th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--muted);
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+table.data td {
+  padding: 9px 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+  vertical-align: top;
+}
+table.data tr:hover td {
+  background: color-mix(in srgb, var(--surface-2) 70%, transparent);
+}
+table.data td.r,
+table.data th.r {
+  text-align: right;
+}
+
+.prose-cv p {
+  margin: 0.6em 0;
+  max-width: 72ch;
+  color: var(--text-2);
+}
+.prose-cv h2 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  margin: 1.6em 0 0.4em;
+  color: var(--text);
+}
+.prose-cv h3 {
+  font-size: 1.02rem;
+  font-weight: 600;
+  margin: 1.2em 0 0.3em;
+  color: var(--text);
+}
+.prose-cv ul {
+  list-style: disc;
+  padding-left: 1.3em;
+  color: var(--text-2);
+  max-width: 72ch;
+}
+.prose-cv li {
+  margin: 0.25em 0;
+}
+.prose-cv code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  padding: 0 4px;
+  border-radius: 4px;
+}

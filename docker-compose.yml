@@ -1,0 +1,109 @@
+# ChosView — full stack. `docker compose up -d` (see docs/deployment.md)
+name: chosview
+
+x-app-env: &app-env
+  DATABASE_URL: postgres://chosview:${POSTGRES_PASSWORD:-chosview_dev_only}@postgres:5432/chosview
+  FORENSIC_ENGINE_URL: http://forensic-engine:8000
+  FORENSIC_ENGINE_TOKEN: ${FORENSIC_ENGINE_TOKEN:-}
+  TWITCH_CLIENT_ID: ${TWITCH_CLIENT_ID:-}
+  TWITCH_CLIENT_SECRET: ${TWITCH_CLIENT_SECRET:-}
+  TWITCH_USER_ACCESS_TOKEN: ${TWITCH_USER_ACCESS_TOKEN:-}
+  TWITCH_USER_REFRESH_TOKEN: ${TWITCH_USER_REFRESH_TOKEN:-}
+  TWITCH_CHAT_LOGIN: ${TWITCH_CHAT_LOGIN:-}
+  TWITCH_CHAT_TOKEN: ${TWITCH_CHAT_TOKEN:-}
+  TWITCH_EVENTSUB_CALLBACK_URL: ${TWITCH_EVENTSUB_CALLBACK_URL:-}
+  TWITCH_EVENTSUB_SECRET: ${TWITCH_EVENTSUB_SECRET:-}
+  KICK_CLIENT_ID: ${KICK_CLIENT_ID:-}
+  KICK_CLIENT_SECRET: ${KICK_CLIENT_SECRET:-}
+  KICK_WEBHOOKS_ENABLED: ${KICK_WEBHOOKS_ENABLED:-false}
+  KICK_RATE_PER_MINUTE: ${KICK_RATE_PER_MINUTE:-120}
+  CHOSVIEW_SIMULATED_PLATFORMS: ${CHOSVIEW_SIMULATED_PLATFORMS:-false}
+  CHOSVIEW_HASH_SALT: ${CHOSVIEW_HASH_SALT:?set CHOSVIEW_HASH_SALT in .env}
+  ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: chosview
+      POSTGRES_USER: chosview
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-chosview_dev_only}
+    ports: ['127.0.0.1:${POSTGRES_PORT:-5432}:5432']
+    volumes: ['pgdata:/var/lib/postgresql/data']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U chosview -d chosview']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  forensic-engine:
+    build: { context: ., dockerfile: infrastructure/forensic-engine.Dockerfile }
+    restart: unless-stopped
+    environment:
+      FORENSIC_ENGINE_TOKEN: ${FORENSIC_ENGINE_TOKEN:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'python',
+          '-c',
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  collector:
+    build: { context: ., dockerfile: infrastructure/node.Dockerfile, target: collector }
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      CHOSVIEW_SERVICE: collector
+      CHOSVIEW_ARCHIVE_DIR: /archive
+    volumes: ['archive:/archive']
+    depends_on:
+      postgres: { condition: service_healthy }
+      forensic-engine: { condition: service_healthy }
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:8081/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build: { context: ., dockerfile: infrastructure/node.Dockerfile, target: web }
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      CHOSVIEW_SERVICE: web
+      CHOSVIEW_PUBLIC_ORIGIN: ${CHOSVIEW_PUBLIC_ORIGIN:-http://localhost:3000}
+      CHOSVIEW_TRUST_PROXY: ${CHOSVIEW_TRUST_PROXY:-false}
+      CHOSVIEW_ADMIN_USERNAME: ${CHOSVIEW_ADMIN_USERNAME:-admin}
+      CHOSVIEW_ADMIN_PASSWORD: ${CHOSVIEW_ADMIN_PASSWORD:-}
+    ports: ['${WEB_PORT:-3000}:3000']
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pgdata:
+  archive:

@@ -1,0 +1,49 @@
+{
+  "name": "chosview",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ChosView — Streaming Audience Intelligence for Twitch and Kick",
+  "license": "MIT",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:web": "pnpm --filter @chosview/web dev",
+    "dev:collector": "pnpm --filter @chosview/collector dev",
+    "build": "pnpm -r --if-present build",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "test:e2e": "playwright test",
+    "db:migrate": "pnpm --filter @chosview/database migrate",
+    "db:seed-sources": "pnpm --filter @chosview/database seed",
+    "test:all": "vitest run",
+    "test:engine": "cd services/forensic-engine && uv run pytest -q"
+  },
+  "devDependencies": {
+    "@chosview/collector": "workspace:*",
+    "@chosview/database": "workspace:*",
+    "@chosview/platform-adapters": "workspace:*",
+    "@chosview/shared-types": "workspace:*",
+    "@eslint/js": "^10.0.1",
+    "@next/eslint-plugin-next": "16.5.3",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "eslint": "^10.17.0",
+    "eslint-config-next": "16.5.3",
+    "globals": "^17.15.0",
+    "postgres": "^4.3.0",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
+  },
+  "type": "module"
+}

@@ -1,0 +1,18 @@
+{
+  "name": "@chosview/database",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "migrate": "tsx src/cli.ts migrate",
+    "seed": "tsx src/cli.ts seed"
+  },
+  "dependencies": {
+    "@chosview/shared-types": "workspace:*",
+    "postgres": "^4.3.0"
+  }
+}

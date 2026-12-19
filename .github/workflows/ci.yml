@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PNPM_VERSION: 12.29.0
+  NODE_VERSION: 24
+
+jobs:
+  node-quality:
+    name: Lint, typecheck, unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - name: Dependency audit
+        run: pnpm audit --prod --audit-level high
+
+  engine:
+    name: Forensic engine (pytest, ruff, validation gates)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: services/forensic-engine } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run pytest -q
+      - name: Dependency audit
+        run: uvx pip-audit --strict --progress-spinner off -r <(uv export --no-dev --frozen --no-hashes --no-emit-project)
+        shell: bash
+
+  integration-e2e:
+    name: Integration + E2E (PostgreSQL, engine, simulated platforms)
+    runs-on: ubuntu-latest
+    needs: [node-quality, engine]
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_USER: chosview, POSTGRES_PASSWORD: chosview_dev_only, POSTGRES_DB: chosview }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U chosview" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      FORENSIC_ENGINE_URL: http://localhost:8000
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - uses: astral-sh/setup-uv@v7
+      - run: pnpm install --frozen-lockfile
+      - name: Start forensic engine
+        working-directory: services/forensic-engine
+        run: |
+          uv sync --frozen
+          nohup uv run uvicorn chosview_forensics.app:app --port 8000 > /tmp/engine.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf localhost:8000/health && break; sleep 1; done
+      - run: pnpm test:integration
+      - name: Prepare simulated database
+        run: |
+          PGPASSWORD=chosview_dev_only psql -h localhost -U chosview -c "CREATE DATABASE chosview_sim"
+          DATABASE_URL=postgres://chosview:chosview_dev_only@localhost:5432/chosview_sim pnpm db:migrate
+      - name: Start simulated collector
+        run: |
+          nohup env DATABASE_URL=postgres://chosview:chosview_dev_only@localhost:5432/chosview_sim CHOSVIEW_SIMULATED_PLATFORMS=true CHOSVIEW_HASH_SALT=ci-salt-0123456789abcdef pnpm --filter @chosview/collector start > /tmp/collector.log 2>&1 &
+          sleep 5
+          DATABASE_URL=postgres://chosview:chosview_dev_only@localhost:5432/chosview_sim node --import tsx scripts/seed-simulated.ts
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      - if: failure()
+        run: tail -n 200 /tmp/engine.log /tmp/collector.log || true
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: playwright-report, path: playwright-report }
+
+  docker:
+    name: Docker images
+    runs-on: ubuntu-latest
+    needs: [node-quality, engine]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - run: docker build -f infrastructure/node.Dockerfile --target web -t chosview-web .
+      - run: docker build -f infrastructure/node.Dockerfile --target collector -t chosview-collector .
+      - run: docker build -f infrastructure/forensic-engine.Dockerfile -t chosview-engine .

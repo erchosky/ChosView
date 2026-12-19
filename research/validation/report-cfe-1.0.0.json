@@ -1,0 +1,411 @@
+{
+  "algorithm_version": "cfe-1.0.0",
+  "disclaimer": "Synthetic, labelled scenarios. Not a definitive validation on real audiences.",
+  "runs_per_scenario": 30,
+  "decision_rule": "positive = classification in {moderate, significant}",
+  "overall": {
+    "tp": 120,
+    "fp": 0,
+    "fn": 0,
+    "tn": 270,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "false_positive_rate": 0.0
+  },
+  "robustness_40pct_missing": {
+    "tp": 18,
+    "fp": 0,
+    "fn": 10,
+    "tn": 63,
+    "precision": 1.0,
+    "recall": 0.6429,
+    "f1": 0.7826,
+    "false_positive_rate": 0.0
+  },
+  "per_scenario": {
+    "organic": {
+      "artificial": false,
+      "description": "Steady organic audience with slow drift",
+      "runs": 30,
+      "flagged": 0,
+      "rate": 0.0
+    },
+    "organic_growth": {
+      "artificial": false,
+      "description": "Organic audience doubling over the session",
+      "runs": 30,
+      "flagged": 0,
+      "rate": 0.0
+    },
+    "raid": {
+      "artificial": false,
+      "description": "Organic + incoming raid (event recorded, chat burst) that decays",
+      "runs": 30,
+      "flagged": 0,
+      "rate": 0.0
+    },
+    "special_event": {
+      "artificial": false,
+      "description": "Announced event: organic tripling with proportional chat",
+      "runs": 30,
+      "flagged": 0,
+      "rate": 0.0
+    },
+    "legit_peak": {
+      "artificial": false,
+      "description": "Short viral spike that decays, chat rises with it",
+      "runs": 30,
+      "flagged": 0,
+      "rate": 0.0
+    },
+    "connection_drop": {
+      "artificial": false,
+      "description": "Stream reconnect: counter falls near zero and recovers",
+      "runs": 30,
+      "flagged": 0,
+      "rate": 0.0
+    },
+    "stale_data": {
+      "artificial": false,
+      "description": "Counter cached for long runs (samples flagged stale)",
+      "runs": 30,
+      "flagged": 0,
+      "rate": 0.0
+    },
+    "missing_samples": {
+      "artificial": false,
+      "description": "Organic with 35% of samples missing",
+      "runs": 30,
+      "flagged": 0,
+      "rate": 0.0
+    },
+    "category_change": {
+      "artificial": false,
+      "description": "Level shift right after a recorded category change",
+      "runs": 30,
+      "flagged": 0,
+      "rate": 0.0
+    },
+    "flat_plateau": {
+      "artificial": true,
+      "description": "Small organic audience + large constant artificial block",
+      "runs": 30,
+      "flagged": 30,
+      "rate": 1.0
+    },
+    "staircase": {
+      "artificial": true,
+      "description": "Artificial blocks added in equal steps every 30 min",
+      "runs": 30,
+      "flagged": 30,
+      "rate": 1.0
+    },
+    "periodic_injection": {
+      "artificial": true,
+      "description": "Artificial block toggled on/off every 10 min",
+      "runs": 30,
+      "flagged": 30,
+      "rate": 1.0
+    },
+    "sustained_jump": {
+      "artificial": true,
+      "description": "Large unexplained permanent jump with flat chat",
+      "runs": 30,
+      "flagged": 30,
+      "rate": 1.0
+    }
+  },
+  "detector_firing_counts": {
+    "isolation_forest": {
+      "organic": 58,
+      "organic_growth": 56,
+      "raid": 59,
+      "special_event": 51,
+      "legit_peak": 60,
+      "connection_drop": 59,
+      "stale_data": 56,
+      "missing_samples": 33,
+      "category_change": 58,
+      "flat_plateau": 38,
+      "staircase": 60,
+      "periodic_injection": 44,
+      "sustained_jump": 60
+    },
+    "historical_deviation": {
+      "organic_growth": 5,
+      "raid": 2,
+      "special_event": 15,
+      "category_change": 4,
+      "flat_plateau": 10,
+      "staircase": 15,
+      "periodic_injection": 1,
+      "sustained_jump": 14
+    },
+    "robust_jumps": {
+      "raid": 30,
+      "legit_peak": 14,
+      "staircase": 134,
+      "periodic_injection": 660,
+      "sustained_jump": 30
+    },
+    "low_variability": {
+      "flat_plateau": 30,
+      "sustained_jump": 1
+    },
+    "chat_decoupling": {
+      "flat_plateau": 20
+    },
+    "periodicity": {
+      "staircase": 30,
+      "periodic_injection": 30
+    },
+    "step_pattern": {
+      "staircase": 30
+    }
+  },
+  "score_distribution": {
+    "artificial_median": 52.8,
+    "organic_median": 0.0,
+    "organic_p95": 13.181499999999998
+  },
+  "sensitivity": [
+    {
+      "threshold": 10,
+      "tp": 120,
+      "fp": 19,
+      "fn": 0,
+      "tn": 251,
+      "precision": 0.8633,
+      "recall": 1.0,
+      "f1": 0.9266,
+      "false_positive_rate": 0.0704
+    },
+    {
+      "threshold": 15,
+      "tp": 120,
+      "fp": 10,
+      "fn": 0,
+      "tn": 260,
+      "precision": 0.9231,
+      "recall": 1.0,
+      "f1": 0.96,
+      "false_positive_rate": 0.037
+    },
+    {
+      "threshold": 20,
+      "tp": 120,
+      "fp": 3,
+      "fn": 0,
+      "tn": 267,
+      "precision": 0.9756,
+      "recall": 1.0,
+      "f1": 0.9877,
+      "false_positive_rate": 0.0111
+    },
+    {
+      "threshold": 25,
+      "tp": 120,
+      "fp": 0,
+      "fn": 0,
+      "tn": 270,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "false_positive_rate": 0.0
+    },
+    {
+      "threshold": 30,
+      "tp": 120,
+      "fp": 0,
+      "fn": 0,
+      "tn": 270,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "false_positive_rate": 0.0
+    },
+    {
+      "threshold": 35,
+      "tp": 120,
+      "fp": 0,
+      "fn": 0,
+      "tn": 270,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "false_positive_rate": 0.0
+    },
+    {
+      "threshold": 40,
+      "tp": 90,
+      "fp": 0,
+      "fn": 30,
+      "tn": 270,
+      "precision": 1.0,
+      "recall": 0.75,
+      "f1": 0.8571,
+      "false_positive_rate": 0.0
+    },
+    {
+      "threshold": 45,
+      "tp": 83,
+      "fp": 0,
+      "fn": 37,
+      "tn": 270,
+      "precision": 1.0,
+      "recall": 0.6917,
+      "f1": 0.8177,
+      "false_positive_rate": 0.0
+    },
+    {
+      "threshold": 50,
+      "tp": 81,
+      "fp": 0,
+      "fn": 39,
+      "tn": 270,
+      "precision": 1.0,
+      "recall": 0.675,
+      "f1": 0.806,
+      "false_positive_rate": 0.0
+    },
+    {
+      "threshold": 55,
+      "tp": 43,
+      "fp": 0,
+      "fn": 77,
+      "tn": 270,
+      "precision": 1.0,
+      "recall": 0.3583,
+      "f1": 0.5276,
+      "false_positive_rate": 0.0
+    },
+    {
+      "threshold": 60,
+      "tp": 38,
+      "fp": 0,
+      "fn": 82,
+      "tn": 270,
+      "precision": 1.0,
+      "recall": 0.3167,
+      "f1": 0.481,
+      "false_positive_rate": 0.0
+    },
+    {
+      "threshold": 65,
+      "tp": 32,
+      "fp": 0,
+      "fn": 88,
+      "tn": 270,
+      "precision": 1.0,
+      "recall": 0.2667,
+      "f1": 0.4211,
+      "false_positive_rate": 0.0
+    },
+    {
+      "threshold": 70,
+      "tp": 30,
+      "fp": 0,
+      "fn": 90,
+      "tn": 270,
+      "precision": 1.0,
+      "recall": 0.25,
+      "f1": 0.4,
+      "false_positive_rate": 0.0
+    },
+    {
+      "threshold": 75,
+      "tp": 15,
+      "fp": 0,
+      "fn": 105,
+      "tn": 270,
+      "precision": 1.0,
+      "recall": 0.125,
+      "f1": 0.2222,
+      "false_positive_rate": 0.0
+    },
+    {
+      "threshold": 80,
+      "tp": 0,
+      "fp": 0,
+      "fn": 120,
+      "tn": 270,
+      "precision": 1.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "false_positive_rate": 0.0
+    },
+    {
+      "threshold": 85,
+      "tp": 0,
+      "fp": 0,
+      "fn": 120,
+      "tn": 270,
+      "precision": 1.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "false_positive_rate": 0.0
+    },
+    {
+      "threshold": 90,
+      "tp": 0,
+      "fp": 0,
+      "fn": 120,
+      "tn": 270,
+      "precision": 1.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "false_positive_rate": 0.0
+    }
+  ],
+  "parameters": {
+    "WEIGHTS": {
+      "robust_jumps": 0.45,
+      "low_variability": 0.6,
+      "step_pattern": 0.55,
+      "periodicity": 0.35,
+      "historical_deviation": 0.3,
+      "chat_decoupling": 0.25,
+      "chat_repetition": 0.1,
+      "increment_entropy": 0.3,
+      "isolation_forest": 0.0
+    },
+    "VALIDATED": [
+      "chat_decoupling",
+      "chat_repetition",
+      "historical_deviation",
+      "low_variability",
+      "periodicity",
+      "robust_jumps",
+      "step_pattern"
+    ],
+    "CHAT_ONLY_SCORE_CAP": 30.0,
+    "MIN_SAMPLES": 30,
+    "MIN_COVERAGE": 0.5,
+    "WARMUP_MINUTES": 15.0,
+    "JUMP_MZ_THRESHOLD": 6.0,
+    "JUMP_MIN_REL_CHANGE": 0.15,
+    "JUMP_PERSIST_MINUTES": 10.0,
+    "NOISE_WINDOW_MINUTES": 30.0,
+    "NOISE_PRIOR_FLOOR": 0.09,
+    "NOISE_MIN_LEVEL": 150.0,
+    "STEP_MIN_SEGMENT": 5,
+    "STEP_MIN_REL": 0.06,
+    "STEP_MIN_COUNT": 3,
+    "STEP_MAX_CV": 0.4,
+    "PERIOD_MIN_ACF": 0.45,
+    "PERIOD_MIN_REPEATS": 3,
+    "HIST_MIN_SESSIONS": 5,
+    "HIST_MZ_THRESHOLD": 3.5,
+    "CHAT_MIN_HISTORY": 5,
+    "CHAT_PRIOR_MPV": 0.002,
+    "CHAT_MIN_VIEWERS": 500,
+    "CLASS_THRESHOLDS": {
+      "mild": 15.0,
+      "moderate": 35.0,
+      "significant": 60.0
+    },
+    "LOW_CONFIDENCE_DOWNGRADE": 0.4,
+    "ISOLATION_FOREST_SEED": 20261218
+  }
+}
