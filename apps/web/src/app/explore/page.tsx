@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Suspense } from 'react';
 import type { LiveListing, Platform } from '@chosview/shared-types';
 import { cacheGet, cacheSet, listKnownChannels } from '@chosview/database';
 import { isPlatformError } from '@chosview/platform-adapters';
@@ -10,6 +11,7 @@ import {
   PageHeader,
   Panel,
   PlatformMark,
+  Skeleton,
   channelHref,
   cx,
 } from '@/components/ui';
@@ -108,7 +110,9 @@ export default async function Explore({ searchParams }: { searchParams: Promise<
           </form>
           <div className="grid gap-5 xl:grid-cols-2">
             {(['twitch', 'kick'] as const).map((p) => (
-              <TopLivePanel key={p} p={p} lang={lang} />
+              <Suspense key={`${p}:${lang}`} fallback={<TopLiveFallback p={p} />}>
+                <TopLivePanel p={p} lang={lang} />
+              </Suspense>
             ))}
           </div>
           <p className="mt-3 text-[12.5px] text-muted">
@@ -246,6 +250,26 @@ async function KnownChannels({
         {rows.length === 50 && <Link href={`/explore?${qs({ page: String(page + 1) })}`}>Siguiente</Link>}
       </div>
     </>
+  );
+}
+
+function TopLiveFallback({ p }: { p: Platform }) {
+  return (
+    <Panel title={<PlatformMark platform={p} size="md" />} aside={<span>Consultando API…</span>} pad={false}>
+      <ul className="divide-y divide-line" aria-busy="true" aria-label="Cargando retransmisiones">
+        {Array.from({ length: 8 }, (_, i) => (
+          <li key={i} className="flex items-center gap-3 px-4 py-2">
+            <Skeleton className="h-3 w-6" />
+            <Skeleton className="size-[30px]" />
+            <div className="flex-1 space-y-1.5">
+              <Skeleton className="h-3.5 w-1/2" />
+              <Skeleton className="h-3 w-1/3" />
+            </div>
+            <Skeleton className="h-4 w-10" />
+          </li>
+        ))}
+      </ul>
+    </Panel>
   );
 }
 

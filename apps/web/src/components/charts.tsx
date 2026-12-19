@@ -44,27 +44,84 @@ function palette() {
 }
 type Pal = ReturnType<typeof palette>;
 
-function useChart(build: (p: Pal) => EChartsCoreOption, deps: unknown[], height: number) {
+/** Hex colour (#rrggbb) with alpha, for gradients and fills derived from theme tokens. */
+function alpha(hex: string, a: number): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return hex;
+  const n = parseInt(m[1]!, 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+
+/**
+ * Mounts an ECharts instance lazily (only once the container is near the viewport), keeps a single
+ * instance for the component's lifetime and pushes new options on data or theme changes instead of
+ * disposing and re-creating the chart.
+ */
+function useChart(build: (p: Pal) => EChartsCoreOption, deps: unknown[], height: number, label?: string) {
   const ref = useRef<HTMLDivElement>(null);
+  const chartRef = useRef<echarts.ECharts | null>(null);
+  const [visible, setVisible] = useState(false);
   const [themeTick, setThemeTick] = useState(0);
+
   useEffect(() => {
     const on = () => setThemeTick((t) => t + 1);
     window.addEventListener('chosview:theme', on);
     return () => window.removeEventListener('chosview:theme', on);
   }, []);
+
   useEffect(() => {
-    if (!ref.current) return;
-    const chart = echarts.init(ref.current, undefined, { renderer: 'canvas' });
-    chart.setOption(build(palette()));
-    const ro = new ResizeObserver(() => chart.resize());
-    ro.observe(ref.current);
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisible(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: '300px 0px' },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!visible || !el) return;
+    const chart = echarts.init(el, undefined, { renderer: 'canvas' });
+    chartRef.current = chart;
+    let raf = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => chart.resize());
+    });
+    ro.observe(el);
     return () => {
+      cancelAnimationFrame(raf);
       ro.disconnect();
       chart.dispose();
+      chartRef.current = null;
     };
+  }, [visible]);
+
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    const option = build(palette());
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    chart.setOption(still ? { ...option, animation: false } : option, { notMerge: true, lazyUpdate: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...deps, themeTick]);
-  return <div ref={ref} style={{ height }} className="w-full" />;
+  }, [visible, themeTick, ...deps]);
+
+  return (
+    <div
+      ref={ref}
+      style={{ height }}
+      className={visible ? 'w-full' : 'skeleton w-full opacity-40'}
+      role={label ? 'img' : undefined}
+      aria-label={label}
+    />
+  );
 }
 
 const nf = new Intl.NumberFormat('es-ES');
@@ -152,7 +209,10 @@ export function TraceChart({
           bottom: 8,
           borderColor: p.line,
           textStyle: { color: p.muted },
-          fillerColor: 'rgba(240,180,41,0.12)',
+          fillerColor: alpha(p.accent, 0.12),
+          handleStyle: { color: p.surface, borderColor: p.muted },
+          moveHandleSize: 0,
+          dataBackground: { lineStyle: { color: p.muted, opacity: 0.5 }, areaStyle: { opacity: 0 } },
         },
       ],
       series: [
@@ -164,8 +224,8 @@ export function TraceChart({
           lineStyle: { width: 1.6, color: p.accent },
           areaStyle: {
             color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-              { offset: 0, color: 'rgba(240,180,41,0.22)' },
-              { offset: 1, color: 'rgba(240,180,41,0)' },
+              { offset: 0, color: alpha(p.accent, 0.22) },
+              { offset: 1, color: alpha(p.accent, 0) },
             ]),
           },
           data: points.map((x) => [x.t, x.v]),
@@ -224,38 +284,7 @@ export function TraceChart({
     }),
     [points, bands, events, chat],
     height,
-  );
-}
-
-export function Sparkline({
-  values,
-  height = 36,
-  color,
-}: {
-  values: number[];
-  height?: number;
-  color?: 'accent' | 'twitch' | 'kick';
-}) {
-  return useChart(
-    (p) => ({
-      animation: false,
-      grid: { left: 0, right: 0, top: 2, bottom: 2 },
-      xAxis: { type: 'category', show: false, data: values.map((_, i) => i) },
-      yAxis: { type: 'value', show: false, scale: true },
-      series: [
-        {
-          type: 'line',
-          showSymbol: false,
-          data: values,
-          lineStyle: {
-            width: 1.4,
-            color: color === 'twitch' ? p.twitch : color === 'kick' ? p.kick : p.accent,
-          },
-        },
-      ],
-    }),
-    [values.join(',')],
-    height,
+    'Evolución de espectadores en el tiempo',
   );
 }
 
@@ -292,7 +321,15 @@ export function CompareChart({
       yAxis: { type: 'value', ...axisBase(p) },
       dataZoom: [
         { type: 'inside' },
-        { type: 'slider', height: 20, bottom: 8, borderColor: p.line, textStyle: { color: p.muted } },
+        {
+          type: 'slider',
+          height: 20,
+          bottom: 8,
+          borderColor: p.line,
+          textStyle: { color: p.muted },
+          fillerColor: alpha(p.accent, 0.12),
+          moveHandleSize: 0,
+        },
       ],
       series: series.map((s, i) => ({
         name: s.name,
@@ -302,7 +339,7 @@ export function CompareChart({
         lineStyle: {
           width: 1.6,
           color: SERIES_COLORS[i % SERIES_COLORS.length],
-          type: s.platform === 'kick' ? 'solid' : 'solid',
+          type: s.platform === 'kick' ? 'dashed' : 'solid',
         },
         itemStyle: { color: SERIES_COLORS[i % SERIES_COLORS.length] },
         data: s.points,
@@ -310,6 +347,7 @@ export function CompareChart({
     }),
     [series, unit],
     height,
+    `Comparativa: ${series.map((x) => x.name).join(', ')}`,
   );
 }
 

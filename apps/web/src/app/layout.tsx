@@ -3,8 +3,8 @@ import { IBM_Plex_Mono, Instrument_Sans } from 'next/font/google';
 import { headers } from 'next/headers';
 import Script from 'next/script';
 import type { ReactNode } from 'react';
-import { SearchConsole } from '@/components/SearchConsole';
 import { Sidebar } from '@/components/Sidebar';
+import { TopbarSearch } from '@/components/TopbarSearch';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import './globals.css';
 
@@ -53,10 +53,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           Saltar al contenido
         </a>
         {simulated && (
-          <div
-            role="status"
-            className="sticky top-0 z-50 bg-danger px-4 py-1.5 text-center text-[13px] font-medium text-white"
-          >
+          <div role="status" className="bg-danger px-4 py-1.5 text-center text-[13px] font-medium text-white">
             Modo simulado: todos los canales y cifras de esta instancia son sintéticos y no corresponden a
             streamers reales.
           </div>
@@ -65,8 +62,18 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <Sidebar />
           <div className="min-w-0 flex-1">
             <div className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-line bg-bg/90 px-4 backdrop-blur lg:px-8">
-              <SearchConsole variant="compact" />
-              <ThemeToggle />
+              <TopbarSearch />
+              <div className="flex shrink-0 items-center gap-2">
+                {simulated && (
+                  <span
+                    title="Instancia en modo simulado: los datos son sintéticos"
+                    className="rounded-full border border-danger/60 px-2 text-[11.5px] leading-5 font-medium text-danger"
+                  >
+                    simulado
+                  </span>
+                )}
+                <ThemeToggle />
+              </div>
             </div>
             <main id="main" className="mx-auto max-w-[1400px] px-4 py-7 lg:px-8">
               {children}

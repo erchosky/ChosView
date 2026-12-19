@@ -45,17 +45,21 @@ export function SearchConsole({
     return local.subscribe(sync);
   }, []);
 
+  // ⌘K / Ctrl+K anywhere, or "/" when not typing in a field, focuses the search.
   useEffect(() => {
-    if (variant !== 'compact') return;
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      const target = e.target as HTMLElement | null;
+      const typing =
+        target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName ?? '');
+      if (((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') || (e.key === '/' && !typing)) {
         e.preventDefault();
         inputRef.current?.focus();
+        inputRef.current?.select();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [variant]);
+  }, []);
 
   useEffect(() => {
     const term = q.trim();
@@ -164,7 +168,10 @@ export function SearchConsole({
             } else if (e.key === 'ArrowUp') {
               e.preventDefault();
               setActive((a) => Math.max(0, a - 1));
-            } else if (e.key === 'Escape') setOpen(false);
+            } else if (e.key === 'Escape') {
+              if (open) setOpen(false);
+              else inputRef.current?.blur();
+            }
           }}
           placeholder={
             hero ? 'Nombre del canal, nombre visible o URL de twitch.tv o kick.com' : 'Buscar canal (⌘K)'
@@ -174,6 +181,27 @@ export function SearchConsole({
             hero ? 'text-[17px]' : 'text-[14px]',
           )}
         />
+        {loading && (
+          <span
+            aria-hidden
+            className="mr-2 size-4 shrink-0 animate-spin self-center rounded-full border-2 border-line-strong border-t-accent"
+          />
+        )}
+        {q && !loading && (
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              setQ('');
+              setData(null);
+              inputRef.current?.focus();
+            }}
+            aria-label="Borrar búsqueda"
+            className="mr-1 self-center rounded-[6px] px-1.5 text-[18px] leading-none text-muted hover:text-text"
+          >
+            ×
+          </button>
+        )}
         <div
           className={cx('flex items-center gap-0.5 border-l border-line px-1.5', !hero && 'hidden sm:flex')}
           role="radiogroup"

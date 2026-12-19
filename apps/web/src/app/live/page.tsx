@@ -13,7 +13,14 @@ export default async function Live() {
     jobs.map((j) => j.channel_id),
     120,
   );
-  const tiles = jobs.map((j) => ({
+  // Live channels first (most viewers on top), then the rest alphabetically.
+  const ordered = [...jobs].sort(
+    (a, b) =>
+      Number(Boolean(b.is_live)) - Number(Boolean(a.is_live)) ||
+      (b.last_viewer_count ?? 0) - (a.last_viewer_count ?? 0) ||
+      a.display_name.localeCompare(b.display_name, 'es'),
+  );
+  const tiles = ordered.map((j) => ({
     channelId: j.channel_id,
     platform: j.platform_id,
     login: j.login,

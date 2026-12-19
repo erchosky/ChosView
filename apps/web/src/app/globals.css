@@ -126,6 +126,12 @@ body {
   }
 }
 
+@keyframes tick {
+  from {
+    color: var(--accent);
+  }
+}
+
 @keyframes trace-in {
   from {
     stroke-dashoffset: var(--len, 2000);

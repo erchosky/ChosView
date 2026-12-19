@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import type { PastBroadcast, Platform } from '@chosview/shared-types';
 import { PLATFORM_META, PlatformSchema } from '@chosview/shared-types';
@@ -29,6 +30,7 @@ import {
   Notice,
   Panel,
   PlatformMark,
+  Skeleton,
   Stat,
 } from '@/components/ui';
 import { duration, fmt, nf1, resolveRange } from '@/lib/format';
@@ -82,7 +84,7 @@ export default async function ChannelPage({ params, searchParams }: Props) {
   const range = resolveRange(sp);
   const span = range.to.getTime() - range.from.getTime();
   const sql = db();
-  const [stats, prev, series, sessions, job, watch, liveSession, runs, user, archive] = await Promise.all([
+  const [stats, prev, series, sessions, job, watch, liveSession, runs, user] = await Promise.all([
     rangeStats(sql, ch.id, range.from, range.to),
     rangeStats(sql, ch.id, new Date(range.from.getTime() - span), range.from),
     channelSeries(sql, ch.id, range.from, range.to),
@@ -92,12 +94,10 @@ export default async function ChannelPage({ params, searchParams }: Props) {
     getLiveSession(sql, ch.id),
     latestRuns(sql, ch.id, 1),
     currentUser(),
-    loadArchive(platform, ch.platform_channel_id),
   ]);
   const growth = stats.avg && prev.avg ? stats.avg / prev.avg - 1 : null;
 
   const a = adapter(platform);
-  const archiveHours = archive ? archive.reduce((s, v) => s + v.durationSeconds, 0) / 3600 : null;
   const simulated = a.simulated;
   const officialKind = simulated ? 'simulated' : 'official';
   const lastRun = runs[0] ?? null;
@@ -159,61 +159,8 @@ export default async function ChannelPage({ params, searchParams }: Props) {
         </Notice>
       )}
 
-      <div className="grid gap-5 xl:grid-cols-[340px_1fr]">
-        <Panel title="Información general">
-          <dl className="space-y-2.5 text-[13.5px]">
-            {[
-              ['Identificador público', <Mono key="id">{ch.platform_channel_id}</Mono>, officialKind],
-              ['Descripción', ch.description || '—', ch.description ? officialKind : 'unavailable'],
-              [
-                'Tipo de emisor',
-                ch.broadcaster_type || '—',
-                ch.broadcaster_type ? officialKind : 'unavailable',
-              ],
-              [
-                'Verificación',
-                ch.verified === true ? 'Partner (señal oficial más cercana)' : 'No expuesto por la API',
-                ch.verified === null ? 'unavailable' : officialKind,
-              ],
-              [
-                'Fecha de creación',
-                ch.platform_created_at ? (
-                  <LocalTime key="c" iso={ch.platform_created_at.toISOString()} mode="date" />
-                ) : (
-                  'No expuesta por la API'
-                ),
-                ch.platform_created_at ? officialKind : 'unavailable',
-              ],
-              [
-                'Seguidores',
-                ch.followers_count !== null
-                  ? fmt(ch.followers_count)
-                  : platform === 'kick'
-                    ? 'Kick no lo expone'
-                    : 'Requiere token de usuario',
-                ch.followers_count !== null ? officialKind : 'unavailable',
-              ],
-              ['Categoría', ch.category_name || '—', ch.category_name ? officialKind : 'unavailable'],
-              ['Título', ch.title || '—', ch.title ? officialKind : 'unavailable'],
-              ['Idioma', ch.language || '—', ch.language ? officialKind : 'unavailable'],
-              [
-                'Visto por primera vez',
-                <LocalTime key="f" iso={ch.first_seen_at.toISOString()} />,
-                'calculated',
-              ],
-            ].map(([k, v, kind]) => (
-              <div key={k as string} className="grid grid-cols-[130px_1fr] gap-2">
-                <dt className="text-muted">{k}</dt>
-                <dd className="flex min-w-0 items-start justify-between gap-2">
-                  <span className="min-w-0 break-words text-text-2">{v}</span>
-                  <Kind kind={kind as 'official'} />
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </Panel>
-
-        <div className="space-y-5">
+      <div className="grid gap-5 xl:grid-cols-[1fr_340px]">
+        <div className="min-w-0 space-y-5">
           <Panel title="Estadísticas de audiencia" aside={<RangePicker current={range.key} />}>
             {stats.samples === 0 ? (
               <Empty title="Sin muestras en este periodo">
@@ -312,39 +259,67 @@ export default async function ChannelPage({ params, searchParams }: Props) {
                 </p>
               )}
             </Panel>
-            <Panel title="Archivo oficial de retransmisiones">
-              {archive === null ? (
-                <p className="text-[13.5px] text-muted">
-                  {platform === 'kick'
-                    ? 'Kick no ofrece un endpoint oficial de retransmisiones pasadas.'
-                    : 'No disponible.'}
-                </p>
-              ) : archive.length === 0 ? (
-                <p className="text-[13.5px] text-muted">
-                  El canal no conserva VODs de retransmisiones pasadas.
-                </p>
-              ) : (
-                <>
-                  <p className="mb-2 text-[13.5px] text-text-2">
-                    {archive.length} VODs, {nf1.format(archiveHours ?? 0)} h en total{' '}
-                    <Kind
-                      kind={officialKind}
-                      note="Solo VODs conservados: duraciones, no audiencias históricas."
-                    />
-                  </p>
-                  <ul className="max-h-[180px] space-y-1 overflow-y-auto text-[13px]">
-                    {archive.slice(0, 30).map((v) => (
-                      <li key={v.id} className="flex justify-between gap-3">
-                        <span className="truncate text-text-2">{v.title}</span>
-                        <span className="num shrink-0 text-muted">{duration(v.durationSeconds / 60)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
-            </Panel>
+            <Suspense fallback={<ArchiveFallback />}>
+              <ArchivePanel
+                platform={platform}
+                platformChannelId={ch.platform_channel_id}
+                kind={officialKind}
+              />
+            </Suspense>
           </div>
         </div>
+        <Panel title="Información general" className="self-start">
+          <dl className="space-y-2.5 text-[13.5px]">
+            {[
+              ['Identificador público', <Mono key="id">{ch.platform_channel_id}</Mono>, officialKind],
+              ['Descripción', ch.description || '—', ch.description ? officialKind : 'unavailable'],
+              [
+                'Tipo de emisor',
+                ch.broadcaster_type || '—',
+                ch.broadcaster_type ? officialKind : 'unavailable',
+              ],
+              [
+                'Verificación',
+                ch.verified === true ? 'Partner (señal oficial más cercana)' : 'No expuesto por la API',
+                ch.verified === null ? 'unavailable' : officialKind,
+              ],
+              [
+                'Fecha de creación',
+                ch.platform_created_at ? (
+                  <LocalTime key="c" iso={ch.platform_created_at.toISOString()} mode="date" />
+                ) : (
+                  'No expuesta por la API'
+                ),
+                ch.platform_created_at ? officialKind : 'unavailable',
+              ],
+              [
+                'Seguidores',
+                ch.followers_count !== null
+                  ? fmt(ch.followers_count)
+                  : platform === 'kick'
+                    ? 'Kick no lo expone'
+                    : 'Requiere token de usuario',
+                ch.followers_count !== null ? officialKind : 'unavailable',
+              ],
+              ['Categoría', ch.category_name || '—', ch.category_name ? officialKind : 'unavailable'],
+              ['Título', ch.title || '—', ch.title ? officialKind : 'unavailable'],
+              ['Idioma', ch.language || '—', ch.language ? officialKind : 'unavailable'],
+              [
+                'Visto por primera vez',
+                <LocalTime key="f" iso={ch.first_seen_at.toISOString()} />,
+                'calculated',
+              ],
+            ].map(([k, v, kind]) => (
+              <div key={k as string} className="grid grid-cols-[130px_1fr] gap-2">
+                <dt className="text-muted">{k}</dt>
+                <dd className="flex min-w-0 items-start justify-between gap-2">
+                  <span className="min-w-0 break-words text-text-2">{v}</span>
+                  <Kind kind={kind as 'official'} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </Panel>
       </div>
 
       <Panel
@@ -418,7 +393,63 @@ export default async function ChannelPage({ params, searchParams }: Props) {
   );
 }
 
-/** Official VOD archive (Twitch only), cached for 6 hours; fetched in parallel with the page queries. */
+function ArchiveFallback() {
+  return (
+    <Panel title="Archivo oficial de retransmisiones">
+      <div className="space-y-2" aria-busy="true" aria-label="Cargando archivo">
+        <Skeleton className="h-4 w-48" />
+        <Skeleton className="h-3.5 w-full" />
+        <Skeleton className="h-3.5 w-5/6" />
+        <Skeleton className="h-3.5 w-4/6" />
+      </div>
+    </Panel>
+  );
+}
+
+/** Streamed separately so a slow platform API never delays the rest of the channel page. */
+async function ArchivePanel({
+  platform,
+  platformChannelId,
+  kind,
+}: {
+  platform: Platform;
+  platformChannelId: string;
+  kind: 'official' | 'simulated';
+}) {
+  const archive = await loadArchive(platform, platformChannelId);
+  const archiveHours = archive ? archive.reduce((s, v) => s + v.durationSeconds, 0) / 3600 : null;
+  const officialKind = kind;
+  return (
+    <Panel title="Archivo oficial de retransmisiones">
+      {archive === null ? (
+        <p className="text-[13.5px] text-muted">
+          {platform === 'kick'
+            ? 'Kick no ofrece un endpoint oficial de retransmisiones pasadas.'
+            : 'No disponible.'}
+        </p>
+      ) : archive.length === 0 ? (
+        <p className="text-[13.5px] text-muted">El canal no conserva VODs de retransmisiones pasadas.</p>
+      ) : (
+        <>
+          <p className="mb-2 text-[13.5px] text-text-2">
+            {archive.length} VODs, {nf1.format(archiveHours ?? 0)} h en total{' '}
+            <Kind kind={officialKind} note="Solo VODs conservados: duraciones, no audiencias históricas." />
+          </p>
+          <ul className="max-h-[180px] space-y-1 overflow-y-auto text-[13px]">
+            {archive.slice(0, 30).map((v) => (
+              <li key={v.id} className="flex justify-between gap-3">
+                <span className="truncate text-text-2">{v.title}</span>
+                <span className="num shrink-0 text-muted">{duration(v.durationSeconds / 60)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Panel>
+  );
+}
+
+/** Official VOD archive (Twitch only), cached for 6 hours. */
 async function loadArchive(platform: Platform, platformChannelId: string): Promise<PastBroadcast[] | null> {
   const a = adapter(platform);
   if (!a.capabilities().features.history?.available) return null;
