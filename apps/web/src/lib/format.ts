@@ -18,8 +18,10 @@ export function compact(n: number | null | undefined): string {
 
 export function duration(minutes: number | null | undefined): string {
   if (minutes === null || minutes === undefined || !Number.isFinite(minutes)) return '—';
-  const h = Math.floor(minutes / 60);
-  const m = Math.round(minutes % 60);
+  // Round first: rounding only the remainder turns 179.6 min into "2 h 60 min".
+  const total = Math.round(minutes);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
   return h ? `${h} h ${m.toString().padStart(2, '0')} min` : `${m} min`;
 }
 

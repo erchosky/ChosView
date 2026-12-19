@@ -12,14 +12,21 @@ import { globalCounts, recentRuns, recentSamples } from '@/lib/server/queries';
 export const dynamic = 'force-dynamic';
 
 export default async function Home() {
-  const [jobs, runs, counts] = await Promise.all([
-    listJobs(db()),
-    recentRuns(8, { finalOnly: false }),
+  const liveP = listJobs(db()).then((jobs) =>
+    jobs.filter((j) => j.status === 'active' && j.is_live).slice(0, 8),
+  );
+  // The hero trace only needs the first live channel: fetch it as soon as the job list arrives,
+  // in parallel with the other queries instead of after all of them.
+  const traceP = liveP.then(async (l) =>
+    l[0] ? (await recentSamples(l[0].channel_id, 240)).map((s) => s.v) : [],
+  );
+  const [live, trace, runs, counts] = await Promise.all([
+    liveP,
+    traceP,
+    recentRuns(8, { perSession: true }),
     globalCounts(),
   ]);
-  const live = jobs.filter((j) => j.status === 'active' && j.is_live).slice(0, 8);
   const lead = live[0];
-  const trace = lead ? (await recentSamples(lead.channel_id, 240)).map((s) => s.v) : [];
   const a = adapters();
   const caps = [a.twitch.capabilities(), a.kick.capabilities()];
 

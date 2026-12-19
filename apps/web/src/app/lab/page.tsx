@@ -100,7 +100,11 @@ export default async function Lab() {
         </div>
       </Panel>
 
-      <Panel title="Cadencia medida de los contadores (últimos 7 días)" pad={false}>
+      <Panel
+        title="Cadencia medida de los contadores (últimos 7 días)"
+        aside={<span>Se recalcula cada 5 minutos</span>}
+        pad={false}
+      >
         {cadence.length ? (
           <div className="overflow-x-auto">
             <table className="data">

@@ -31,6 +31,7 @@ import {
 } from '@/components/ui';
 import { duration, fmt, nf2, serverNow } from '@/lib/format';
 import { db } from '@/lib/server/db';
+import { packSeries } from '@/lib/trace';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Análisis forense' };
@@ -74,8 +75,11 @@ export default async function ForensicsChannel({
   const ch = await getChannelById(sql, channelId);
   if (!ch)
     return <Empty title="Canal no encontrado" action={<ButtonLink href="/forensics">Volver</ButtonLink>} />;
-  const sessions = await listSessions(sql, ch.id, new Date(serverNow() - 365 * 86400_000), new Date(), 60);
-  let session = sp.session ? await getSession(sql, sp.session) : null;
+  const [sessions, requested] = await Promise.all([
+    listSessions(sql, ch.id, new Date(serverNow() - 365 * 86400_000), new Date(), 60),
+    sp.session ? getSession(sql, sp.session) : null,
+  ]);
+  let session = requested;
   if (session && session.channel_id !== ch.id) session = null;
   if (!session) session = sessions.find((s) => s.status === 'ended') ?? sessions[0] ?? null;
   const run = session
@@ -224,19 +228,16 @@ export default async function ForensicsChannel({
           >
             <TraceChart
               height={360}
-              points={samples.map((s) => ({
-                t: s.sampled_at.toISOString(),
-                v: s.viewer_count,
-                stale: s.is_stale,
-              }))}
+              points={packSeries(
+                samples.map((s) => ({ t: s.sampled_at, v: s.viewer_count, stale: s.is_stale })),
+              )}
               bands={bands}
               events={events
                 .filter((e) => EVENT_LABEL[e.type])
                 .map((e) => ({ t: e.occurred_at.toISOString(), label: EVENT_LABEL[e.type]! }))}
-              chat={chat.map((c) => ({
-                t: c.bucket_start.toISOString(),
-                v: Math.round((c.messages * 60) / c.bucket_seconds),
-              }))}
+              chat={packSeries(
+                chat.map((c) => ({ t: c.bucket_start, v: Math.round((c.messages * 60) / c.bucket_seconds) })),
+              )}
             />
           </Panel>
 

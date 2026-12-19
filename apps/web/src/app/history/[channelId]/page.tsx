@@ -6,6 +6,7 @@ import { Bars, TraceChart } from '@/components/charts';
 import { ButtonLink, Empty, PageHeader, Panel, PlatformMark, Stat, channelHref } from '@/components/ui';
 import { duration, fmt, nf1, resolveRange } from '@/lib/format';
 import { db } from '@/lib/server/db';
+import { packSeries } from '@/lib/trace';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Histórico' };
@@ -86,7 +87,7 @@ export default async function HistoryChannel({
       >
         {series.length ? (
           <TraceChart
-            points={series.map((s) => ({ t: s.t.toISOString(), v: s.viewers, stale: s.stale }))}
+            points={packSeries(series.map((s) => ({ t: s.t, v: s.viewers, stale: s.stale })))}
             height={340}
           />
         ) : (

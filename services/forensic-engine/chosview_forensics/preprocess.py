@@ -69,26 +69,29 @@ def build_series(req: AnalyzeRequest) -> Series:
     if not pts:
         empty = np.array([], dtype=float)
         return Series(interval, empty, empty, empty.astype(bool), empty.astype(bool), empty.astype(bool), 0, 0)
-    ts = np.array(sorted(pts))
+    keys = sorted(pts)
+    ts = np.array(keys)
     t0 = ts[0]
     n = int(round((ts[-1] - t0) / interval)) + 1
     times = t0 + np.arange(n) * interval
     raw = np.full(n, np.nan)
     stale = np.zeros(n, dtype=bool)
-    for t in ts:
-        i = int(round((t - t0) / interval))
-        if 0 <= i < n and np.isnan(raw[i]):
-            v, st = pts[t]
-            raw[i] = v
-            stale[i] = st
+    # Grid slot of every sample (np.rint rounds half to even, like round()); when several samples
+    # land in the same slot the earliest one wins.
+    slot = np.rint((ts - t0) / interval).astype(np.int64)
+    slots, first = np.unique(slot, return_index=True)
+    keep = (slots >= 0) & (slots < n)
+    slots, first = slots[keep], first[keep]
+    raw[slots] = np.array([pts[keys[k]][0] for k in first], dtype=float)
+    stale[slots] = np.array([pts[keys[k]][1] for k in first], dtype=bool)
     observed = int(np.isfinite(raw).sum())
 
+    # Exact repeat: a present value (> 50) identical to the previous present value.
     exact = np.zeros(n, dtype=bool)
-    prev = np.nan
-    for i in range(n):
-        if np.isfinite(raw[i]):
-            exact[i] = bool(np.isfinite(prev) and raw[i] == prev and raw[i] > 50)
-            prev = raw[i]
+    present = np.nonzero(np.isfinite(raw))[0]
+    if present.size > 1:
+        vals = raw[present]
+        exact[present[1:]] = (vals[1:] == vals[:-1]) & (vals[1:] > 50)
 
     series = Series(interval, times, raw, stale, np.zeros(n, dtype=bool), exact, observed, n)
     _mark_interruptions(series)
@@ -98,16 +101,18 @@ def build_series(req: AnalyzeRequest) -> Series:
 def _mark_interruptions(s: Series) -> None:
     """A drop of >70% that recovers to >=70% of the prior level within 10 minutes is treated as a
     connection drop / stream restart (an observation about data, not about the audience)."""
-    x = s.raw
+    # Plain Python lists: this loop is scalar by nature and numpy scalar access is much slower.
+    x = s.raw.tolist()
+    fin = np.isfinite(s.raw).tolist()
     n = len(x)
     max_len = max(1, int(round(10 * 60 / s.interval_s)))
     i = 1
     while i < n:
-        if not np.isfinite(x[i]):
+        if not fin[i]:
             i += 1
             continue
         j = i - 1
-        while j >= 0 and not np.isfinite(x[j]):
+        while j >= 0 and not fin[j]:
             j -= 1
         if j < 0:
             i += 1
@@ -116,7 +121,7 @@ def _mark_interruptions(s: Series) -> None:
         if before >= 50 and x[i] < 0.3 * before:
             end = None
             for k in range(i + 1, min(n, i + max_len + 1)):
-                if np.isfinite(x[k]) and x[k] >= 0.7 * before:
+                if fin[k] and x[k] >= 0.7 * before:
                     end = k
                     break
             if end is not None:

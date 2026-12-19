@@ -20,9 +20,20 @@ export interface RecentRun {
   anomalies: number;
 }
 
+/**
+ * Newest analysis runs across all channels. With `perSession` each session appears once, represented by
+ * the run its forensics page shows (the final run if there is one, else the newest provisional run);
+ * otherwise a live session would fill the list with one provisional run every few minutes.
+ */
 export async function recentRuns(
   limit = 12,
-  opts: { finalOnly?: boolean; minClass?: boolean } = {},
+  opts: {
+    finalOnly?: boolean;
+    minClass?: boolean;
+    classification?: Classification;
+    perSession?: boolean;
+    offset?: number;
+  } = {},
 ): Promise<RecentRun[]> {
   const sql = db();
   return sql<RecentRun[]>`
@@ -32,7 +43,12 @@ export async function recentRuns(
     FROM analysis_runs r JOIN channels c ON c.id = r.channel_id
     WHERE (NOT ${opts.finalOnly ?? false} OR NOT r.provisional)
       AND (NOT ${opts.minClass ?? false} OR r.classification IN ('mild','moderate','significant'))
-    ORDER BY r.created_at DESC LIMIT ${limit}`;
+      AND (${opts.classification ?? null}::text IS NULL OR r.classification = ${opts.classification ?? null})
+      AND (NOT ${opts.perSession ?? false} OR r.session_id IS NULL OR NOT EXISTS (
+        SELECT 1 FROM analysis_runs b
+        WHERE b.session_id = r.session_id AND b.id <> r.id
+          AND (b.provisional < r.provisional OR (b.provisional = r.provisional AND b.created_at > r.created_at))))
+    ORDER BY r.created_at DESC LIMIT ${limit} OFFSET ${opts.offset ?? 0}`;
 }
 
 export async function recentSamples(channelId: string, minutes: number): Promise<{ t: Date; v: number }[]> {
@@ -56,23 +72,37 @@ type GlobalCounts = {
   sessions: number;
   anomalies: number;
 };
-const g = globalThis as unknown as { __chosviewCounts?: { at: number; value: Promise<GlobalCounts> } };
-const COUNTS_TTL_MS = 60_000;
+const g = globalThis as unknown as {
+  __chosviewShared?: Map<string, { at: number; value: Promise<unknown> }>;
+};
 
 /**
- * Instance-wide totals for the home page. Exact counts over the sample table grow with the data, so the
- * result is shared by all visitors for one minute (a failed query is not cached).
+ * Shares the result of an expensive, instance-wide query between all visitors for `ttlMs`. Concurrent
+ * callers reuse the same in-flight promise, and a failed query is not cached. Kept on globalThis so it
+ * survives module reloads in development.
  */
-export function globalCounts(): Promise<GlobalCounts> {
-  const hit = g.__chosviewCounts;
-  if (hit && Date.now() - hit.at < COUNTS_TTL_MS) return hit.value;
-  const value = queryGlobalCounts();
-  g.__chosviewCounts = { at: Date.now(), value };
+function shared<T>(key: string, ttlMs: number, run: () => Promise<T>): Promise<T> {
+  const cache = (g.__chosviewShared ??= new Map());
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < ttlMs) return hit.value as Promise<T>;
+  const value = run();
+  cache.set(key, { at: Date.now(), value });
   value.catch(() => {
-    if (g.__chosviewCounts?.value === value) g.__chosviewCounts = undefined;
+    if (cache.get(key)?.value === value) cache.delete(key);
   });
   return value;
 }
+
+/**
+ * Instance-wide totals for the home page. Exact counts over the sample table grow with the data, so the
+ * result is shared by all visitors for one minute.
+ */
+export function globalCounts(): Promise<GlobalCounts> {
+  return shared('globalCounts', 60_000, queryGlobalCounts);
+}
+
+/** Research Lab statistics cover the last 7 days and scan every sample in it: refresh every 5 minutes. */
+const LAB_TTL_MS = 5 * 60_000;
 
 async function queryGlobalCounts(): Promise<GlobalCounts> {
   const [r] = await db()<GlobalCounts[]>`
@@ -84,19 +114,23 @@ async function queryGlobalCounts(): Promise<GlobalCounts> {
   return r!;
 }
 
+type CadenceRow = {
+  platform_id: Platform;
+  source_id: string;
+  samples: number;
+  repeat_fraction: number | null;
+  median_interval_s: number | null;
+  stale_fraction: number | null;
+  p50_latency_ms: number | null;
+  p95_latency_ms: number | null;
+};
+
 /** Empirical refresh cadence of each platform counter (Research Lab). */
-export async function cadenceStudy(): Promise<
-  {
-    platform_id: Platform;
-    source_id: string;
-    samples: number;
-    repeat_fraction: number | null;
-    median_interval_s: number | null;
-    stale_fraction: number | null;
-    p50_latency_ms: number | null;
-    p95_latency_ms: number | null;
-  }[]
-> {
+export function cadenceStudy(): Promise<CadenceRow[]> {
+  return shared('cadenceStudy', LAB_TTL_MS, queryCadenceStudy);
+}
+
+async function queryCadenceStudy(): Promise<CadenceRow[]> {
   return db()`
     WITH s AS (
       SELECT c.platform_id, a.source_id, a.viewer_count, a.is_stale, a.fetch_latency_ms,
@@ -116,7 +150,11 @@ export async function cadenceStudy(): Promise<
 }
 
 /** Distribution of the length of runs of identical consecutive values (how long a counter stays frozen). */
-export async function repeatRunHistogram(platform: Platform): Promise<{ run_len: number; n: number }[]> {
+export function repeatRunHistogram(platform: Platform): Promise<{ run_len: number; n: number }[]> {
+  return shared(`repeatRuns:${platform}`, LAB_TTL_MS, () => queryRepeatRunHistogram(platform));
+}
+
+async function queryRepeatRunHistogram(platform: Platform): Promise<{ run_len: number; n: number }[]> {
   return db()`
     WITH s AS (
       SELECT a.session_id, a.sampled_at, a.viewer_count,

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -23,6 +23,12 @@ class Context:
     chat_users: np.ndarray  # unique chatters per bucket
     chat_rep: np.ndarray
     chat_sim: np.ndarray
+    _chat_sorted: bool = field(init=False, default=False)
+
+    def __post_init__(self) -> None:
+        # Buckets are sorted by their timestamp string; binary search is valid only if that order is
+        # also chronological (it is unless timestamps mix UTC offsets).
+        self._chat_sorted = bool(self.chat_t.size < 2 or np.all(np.diff(self.chat_t) >= 0))
 
     def events_near(self, ts: float, before_s: float, after_s: float, types: set[str]) -> list[tuple[float, str, dict]]:
         return [e for e in self.events if e[1] in types and ts - before_s <= e[0] <= ts + after_s]
@@ -30,6 +36,11 @@ class Context:
     def chat_rate(self, start: float, end: float) -> float | None:
         if not self.chat_t.size:
             return None
+        if self._chat_sorted:
+            lo, hi = np.searchsorted(self.chat_t, (start, end), side="left")
+            if hi <= lo:
+                return None
+            return float(np.mean(self.chat_msgs[lo:hi]))
         m = (self.chat_t >= start) & (self.chat_t < end)
         if m.sum() == 0:
             return None

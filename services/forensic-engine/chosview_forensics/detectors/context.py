@@ -92,16 +92,15 @@ def _aligned_chat(ctx: Context) -> tuple[np.ndarray, np.ndarray, np.ndarray] | N
         return None
     s = ctx.series
     x = s.x
-    vals, msgs, users = [], [], []
-    for t, m, u in zip(ctx.chat_t, ctx.chat_msgs, ctx.chat_users, strict=True):
-        i = int(round((t - s.times[0]) / s.interval_s))
-        if 0 <= i < len(x) and np.isfinite(x[i]):
-            vals.append(x[i])
-            msgs.append(m)
-            users.append(u)
-    if len(vals) < 10:
+    if not x.size:
         return None
-    return np.array(vals), np.array(msgs), np.array(users)
+    # Grid slot of each chat bucket (np.rint rounds half to even, like round()).
+    idx = np.rint((ctx.chat_t - s.times[0]) / s.interval_s).astype(np.int64)
+    ok = (idx >= 0) & (idx < len(x))
+    ok[ok] = np.isfinite(x[idx[ok]])
+    if int(ok.sum()) < 10:
+        return None
+    return x[idx[ok]], ctx.chat_msgs[ok], ctx.chat_users[ok]
 
 
 def chat_decoupling(ctx: Context) -> list[Finding]:

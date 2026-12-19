@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { CLASSIFICATIONS, CLASSIFICATION_LABELS } from '@chosview/shared-types';
+import { CLASSIFICATIONS, CLASSIFICATION_LABELS, type Classification } from '@chosview/shared-types';
 import { LocalTime } from '@/components/LocalTime';
 import { Avatar, ClassBadge, Empty, PageHeader, Panel, PlatformMark, cx } from '@/components/ui';
 import { fmt } from '@/lib/format';
@@ -8,17 +8,35 @@ import { recentRuns } from '@/lib/server/queries';
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Análisis forense' };
 
+const PAGE_SIZE = 50;
+
 export default async function ForensicsIndex({
   searchParams,
 }: {
-  searchParams: Promise<{ c?: string; final?: string }>;
+  searchParams: Promise<{ c?: string; final?: string; page?: string }>;
 }) {
   const sp = await searchParams;
-  const runs = await recentRuns(200, { finalOnly: sp.final === '1' });
-  const filtered =
-    sp.c && (CLASSIFICATIONS as readonly string[]).includes(sp.c)
-      ? runs.filter((r) => r.classification === sp.c)
-      : runs;
+  const classification = (CLASSIFICATIONS as readonly string[]).includes(sp.c ?? '')
+    ? (sp.c as Classification)
+    : undefined;
+  const page = Math.min(1000, Math.max(1, Math.trunc(Number(sp.page)) || 1));
+  // One extra row tells whether there is a next page without a separate count query.
+  const rows = await recentRuns(PAGE_SIZE + 1, {
+    finalOnly: sp.final === '1',
+    classification,
+    perSession: true,
+    offset: (page - 1) * PAGE_SIZE,
+  });
+  const filtered = rows.slice(0, PAGE_SIZE);
+  const hasNext = rows.length > PAGE_SIZE;
+  const pageHref = (n: number) => {
+    const q = new URLSearchParams();
+    if (classification) q.set('c', classification);
+    if (sp.final === '1') q.set('final', '1');
+    if (n > 1) q.set('page', String(n));
+    const s = q.toString();
+    return s ? `/forensics?${s}` : '/forensics';
+  };
   const chip = (href: string, label: string, on: boolean) => (
     <Link
       key={href}
@@ -97,6 +115,25 @@ export default async function ForensicsIndex({
           </div>
         )}
       </Panel>
+      {(page > 1 || hasNext) && (
+        <nav aria-label="Paginación" className="mt-4 flex items-center justify-between text-[13.5px]">
+          {page > 1 ? (
+            <Link href={pageHref(page - 1)} className="text-text-2 hover:text-text">
+              ← Más recientes
+            </Link>
+          ) : (
+            <span />
+          )}
+          <span className="text-muted">Página {page}</span>
+          {hasNext ? (
+            <Link href={pageHref(page + 1)} className="text-text-2 hover:text-text">
+              Más antiguos →
+            </Link>
+          ) : (
+            <span />
+          )}
+        </nav>
+      )}
     </div>
   );
 }

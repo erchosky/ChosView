@@ -19,6 +19,7 @@ import { ChannelActions } from '@/components/ChannelActions';
 import { LocalTime } from '@/components/LocalTime';
 import { RangePicker } from '@/components/RangePicker';
 import { TraceChart } from '@/components/charts';
+import { packSeries } from '@/lib/trace';
 import {
   Avatar,
   ButtonLink,
@@ -219,7 +220,7 @@ export default async function ChannelPage({ params, searchParams }: Props) {
                 </div>
                 <div className="mt-5">
                   <TraceChart
-                    points={series.map((s) => ({ t: s.t.toISOString(), v: s.viewers, stale: s.stale }))}
+                    points={packSeries(series.map((s) => ({ t: s.t, v: s.viewers, stale: s.stale })))}
                   />
                 </div>
               </>

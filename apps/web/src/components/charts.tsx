@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as echarts from 'echarts/core';
 import { BarChart, LineChart, ScatterChart } from 'echarts/charts';
 import {
@@ -12,6 +12,7 @@ import {
 } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
 import type { EChartsCoreOption } from 'echarts/core';
+import { type PackedSeries, unpackSeries } from '@/lib/trace';
 
 echarts.use([
   LineChart,
@@ -136,13 +137,6 @@ function axisBase(p: Pal) {
   };
 }
 
-export interface TracePoint {
-  t: string;
-  v: number;
-  stale?: boolean;
-  min?: number;
-  max?: number;
-}
 export interface TraceBand {
   start: string;
   end: string;
@@ -163,16 +157,19 @@ export function TraceChart({
   height = 320,
   chat,
 }: {
-  points: TracePoint[];
+  points: PackedSeries;
   bands?: TraceBand[];
   events?: TraceEvent[];
   height?: number;
-  chat?: { t: string; v: number }[];
+  chat?: PackedSeries;
 }) {
+  const data = useMemo(() => unpackSeries(points), [points]);
+  const staleData = useMemo(() => (points.stale ?? []).map((i) => data[i]!), [points, data]);
+  const chatData = useMemo(() => (chat ? unpackSeries(chat) : []), [chat]);
   return useChart(
     (p) => ({
       animationDuration: 900,
-      grid: { left: 56, right: chat?.length ? 56 : 18, top: 26, bottom: 54 },
+      grid: { left: 56, right: chatData.length ? 56 : 18, top: 26, bottom: 54 },
       tooltip: {
         trigger: 'axis',
         backgroundColor: p.surface,
@@ -180,7 +177,7 @@ export function TraceChart({
         textStyle: { color: p.text, fontSize: 12 },
         valueFormatter: (v: unknown) => (typeof v === 'number' ? nf.format(v) : String(v)),
       },
-      legend: chat?.length
+      legend: chatData.length
         ? {
             top: 0,
             right: 0,
@@ -199,7 +196,7 @@ export function TraceChart({
             formatter: (v: number) => new Intl.NumberFormat('es-ES', { notation: 'compact' }).format(v),
           },
         },
-        ...(chat?.length ? [{ type: 'value', ...axisBase(p), splitLine: { show: false } }] : []),
+        ...(chatData.length ? [{ type: 'value', ...axisBase(p), splitLine: { show: false } }] : []),
       ],
       dataZoom: [
         { type: 'inside' },
@@ -228,7 +225,7 @@ export function TraceChart({
               { offset: 1, color: alpha(p.accent, 0) },
             ]),
           },
-          data: points.map((x) => [x.t, x.v]),
+          data,
           markArea: {
             silent: false,
             data: bands.map((b) => [
@@ -265,10 +262,10 @@ export function TraceChart({
           type: 'scatter',
           symbolSize: 5,
           itemStyle: { color: p.muted },
-          data: points.filter((x) => x.stale).map((x) => [x.t, x.v]),
+          data: staleData,
           tooltip: { valueFormatter: (v: unknown) => `${nf.format(Number(v))} (posible caché)` },
         },
-        ...(chat?.length
+        ...(chatData.length
           ? [
               {
                 name: 'Mensajes/min',
@@ -276,13 +273,13 @@ export function TraceChart({
                 yAxisIndex: 1,
                 barMaxWidth: 4,
                 itemStyle: { color: p.muted, opacity: 0.45 },
-                data: chat.map((c) => [c.t, c.v]),
+                data: chatData,
               },
             ]
           : []),
       ],
     }),
-    [points, bands, events, chat],
+    [data, staleData, chatData, bands, events],
     height,
     'Evolución de espectadores en el tiempo',
   );
