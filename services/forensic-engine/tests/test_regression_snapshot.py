@@ -1,7 +1,8 @@
 """Regression guard: optimisations must not change any analysis output for a fixed version.
 
 The snapshot (tests/snapshots/cfe-1.0.0.json) stores SHA-256 hashes of full analysis responses for
-a fixed set of synthetic inputs. Regenerate ONLY together with an ALGORITHM_VERSION bump:
+a fixed set of synthetic inputs. Output changes for the same inputs require an ALGORITHM_VERSION
+bump. When the input fixtures themselves change, verify the engine separately before regenerating:
     uv run python -m tests.test_regression_snapshot --update
 """
 
@@ -22,7 +23,16 @@ SNAPSHOT = pathlib.Path(__file__).parent / "snapshots" / f"{ALGORITHM_VERSION}.j
 def cases():
     for sc in SCENARIOS:
         for seed, hist, chat in ((11, True, True), (12, False, False)):
-            yield f"{sc.name}-{seed}", generate(sc.name, seed, with_history=hist, chat=chat)
+            req = generate(sc.name, seed, with_history=hist, chat=chat)
+            # NumPy's synthetic history can differ in the last decimal places across platforms.
+            # Stabilize the input fixture while keeping the full response comparison exact.
+            for session in req.history:
+                session.avg_viewers = round(session.avg_viewers, 9)
+                session.peak_viewers = round(session.peak_viewers, 9)
+                session.median_viewers = round(session.median_viewers, 9)
+                session.rel_volatility = round(session.rel_volatility, 12)
+                session.msgs_per_viewer = round(session.msgs_per_viewer, 12)
+            yield f"{sc.name}-{seed}", req
 
 
 def digest(req) -> str:
