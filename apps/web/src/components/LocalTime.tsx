@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 
 const noop = () => () => undefined;
 
-function format(iso: string, mode: 'datetime' | 'date' | 'time', relative: boolean): string {
+function format(iso: string, mode: 'datetime' | 'date' | 'time' | 'short', relative: boolean): string {
   const d = new Date(iso);
   if (relative) {
     const diff = (d.getTime() - Date.now()) / 1000;
@@ -22,7 +22,9 @@ function format(iso: string, mode: 'datetime' | 'date' | 'time', relative: boole
       ? { dateStyle: 'medium' }
       : mode === 'time'
         ? { timeStyle: 'short' }
-        : { dateStyle: 'medium', timeStyle: 'short' };
+        : mode === 'short'
+          ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }
+          : { dateStyle: 'medium', timeStyle: 'short' };
   return new Intl.DateTimeFormat('es-ES', opts).format(d);
 }
 
@@ -33,7 +35,7 @@ export function LocalTime({
   relative = false,
 }: {
   iso: string | null | undefined;
-  mode?: 'datetime' | 'date' | 'time';
+  mode?: 'datetime' | 'date' | 'time' | 'short';
   relative?: boolean;
 }) {
   const hydrated = useSyncExternalStore(

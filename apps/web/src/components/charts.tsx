@@ -12,7 +12,7 @@ import {
 } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
 import type { EChartsCoreOption } from 'echarts/core';
-import { type PackedSeries, unpackSeries } from '@/lib/trace';
+import { type PackedSeries, unpackSeries, breakGaps } from '@/lib/trace';
 
 echarts.use([
   LineChart,
@@ -164,6 +164,7 @@ export function TraceChart({
   chat?: PackedSeries;
 }) {
   const data = useMemo(() => unpackSeries(points), [points]);
+  const lineData = useMemo(() => breakGaps(data), [data]);
   const staleData = useMemo(() => (points.stale ?? []).map((i) => data[i]!), [points, data]);
   const chatData = useMemo(() => (chat ? unpackSeries(chat) : []), [chat]);
   return useChart(
@@ -175,7 +176,7 @@ export function TraceChart({
         backgroundColor: p.surface,
         borderColor: p.line,
         textStyle: { color: p.text, fontSize: 12 },
-        valueFormatter: (v: unknown) => (typeof v === 'number' ? nf.format(v) : String(v)),
+        valueFormatter: (v: unknown) => (typeof v === 'number' ? nf.format(v) : '—'),
       },
       legend: chatData.length
         ? {
@@ -225,7 +226,8 @@ export function TraceChart({
               { offset: 1, color: alpha(p.accent, 0) },
             ]),
           },
-          data,
+          data: lineData,
+          connectNulls: false,
           markArea: {
             silent: false,
             data: bands.map((b) => [
@@ -279,7 +281,7 @@ export function TraceChart({
           : []),
       ],
     }),
-    [data, staleData, chatData, bands, events],
+    [lineData, staleData, chatData, bands, events],
     height,
     'Evolución de espectadores en el tiempo',
   );
@@ -312,7 +314,8 @@ export function CompareChart({
         backgroundColor: p.surface,
         borderColor: p.line,
         textStyle: { color: p.text, fontSize: 12 },
-        valueFormatter: (v: unknown) => `${nf.format(Math.round(Number(v) * 10) / 10)}${unit}`,
+        valueFormatter: (v: unknown) =>
+          v === null || v === undefined ? '—' : `${nf.format(Math.round(Number(v) * 10) / 10)}${unit}`,
       },
       xAxis: { type: 'time', ...axisBase(p), splitLine: { show: false } },
       yAxis: { type: 'value', ...axisBase(p) },
@@ -339,7 +342,8 @@ export function CompareChart({
           type: s.platform === 'kick' ? 'dashed' : 'solid',
         },
         itemStyle: { color: SERIES_COLORS[i % SERIES_COLORS.length] },
-        data: s.points,
+        data: breakGaps(s.points.map(([t, v]): [number, number] => [Date.parse(t), v])),
+        connectNulls: false,
       })),
     }),
     [series, unit],

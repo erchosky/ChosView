@@ -161,7 +161,7 @@ export default async function ForensicsChannel({
                   : 'border-line text-muted hover:text-text',
               )}
             >
-              <LocalTime iso={s.started_at.toISOString()} mode="date" />
+              <LocalTime iso={s.started_at.toISOString()} mode="short" />
             </Link>
           ))}
         </nav>

@@ -41,7 +41,7 @@ export function ThemeToggle() {
           </>
         )}
       </svg>
-      {theme === 'light' ? 'Oscuro' : 'Claro'}
+      <span className="max-sm:sr-only">{theme === 'light' ? 'Oscuro' : 'Claro'}</span>
     </button>
   );
 }

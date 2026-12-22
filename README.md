@@ -1,12 +1,50 @@
 # ChosView — Streaming Audience Intelligence
 
+**Mide la audiencia de un canal de Twitch o Kick y explica qué se sale de lo normal, sin acusar a nadie.**
+
+![Ficha de un canal con sus estadísticas y la audiencia de cada sesión](docs/capturas/canal.webp)
+
+| Estado | Dónde funciona | Hecho con |
+| --- | --- | --- |
+| 👌🏼 Hecho y funcionando | Navegador, con servicios en Docker | Next.js, TypeScript, PostgreSQL, Python (FastAPI, SciPy) y ECharts |
+
 Plataforma de código abierto para **investigar, monitorizar y auditar estadísticamente** las audiencias de Twitch y Kick a partir de fuentes oficiales.
 
 Busca cualquier canal por nombre o URL, consulta sus datos públicos, empieza a registrar su audiencia (el recopilador sigue funcionando aunque cierres el navegador) y deja que el **ChosView Forensic Engine** detecte y _explique_ desviaciones estadísticas con un registro de evidencias verificable.
 
 > La **Audience Anomaly Score** (0–100) mide el grado de desviación estadística observado. **No** es la probabilidad de que un streamer use bots ni el porcentaje de espectadores falsos. ChosView nunca acusa a nadie ni presenta cifras de espectadores humanos o artificiales como confirmadas.
 
-## Qué hace
+[Así se ve](#así-se-ve) · [Qué puedes hacer](#qué-puedes-hacer) · [Cómo arrancarlo](#cómo-arrancarlo) · [Cómo está organizado](#cómo-está-organizado) · [Pruebas](#pruebas) · [Documentación](#documentación) · [Licencia](#licencia)
+
+## Así se ve
+
+**Análisis de una sesión**
+
+![Puntuación de anomalías y traza con los hallazgos numerados](docs/capturas/analisis.webp)
+
+**Comparador**
+
+![Dos canales comparados sobre su propia media](docs/capturas/comparado.webp)
+
+**En directo**
+
+![Canales monitorizados con su audiencia reciente](docs/capturas/directo.webp)
+
+**Explorador**
+
+![Lista de canales con su último análisis](docs/capturas/explorar.webp)
+
+**Inicio**
+
+![Buscador de canales con la traza de fondo](docs/capturas/inicio.webp)
+
+**En el móvil**
+
+<img src="docs/capturas/movil.webp" alt="Ficha de un canal en el móvil" width="300">
+
+*Capturas del modo simulado: los canales y las cifras son sintéticos y la propia app lo avisa en rojo.*
+
+## Qué puedes hacer
 
 | Área                   | Funcionalidad                                                                                                                                                                                                                                                                                                                      |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -23,24 +61,7 @@ Busca cualquier canal por nombre o URL, consulta sus datos públicos, empieza a 
 
 13 páginas: Inicio y buscador · Explorador · Perfil · En directo · Análisis forense · Histórico · Comparador · Alertas · Informes · Research Lab · Metodología · Configuración · Estado de fuentes y APIs.
 
-## Arquitectura
-
-```
-apps/web                    Next.js 16 (React 19, TypeScript estricto, Tailwind 4, ECharts 6) — UI + API HTTP + webhooks + SSE
-services/collector          Node 24 — sondeo persistente, chat, tareas (análisis), retención, alertas
-services/forensic-engine    Python 3.13 + FastAPI + NumPy/SciPy/scikit-learn — motor estadístico sin estado
-packages/platform-adapters  Adaptadores Twitch/Kick/simulado con interfaz común
-packages/database           Esquema, migraciones SQL y repositorios (PostgreSQL 17)
-packages/shared-types       Tipos y esquemas zod compartidos
-research                    Catálogo de fuentes, procedimiento del laboratorio, informes de validación
-tests                       Unitarios, integración (PostgreSQL real) y E2E (Playwright)
-infrastructure              Dockerfiles
-docs                        Documentación
-```
-
-Detalle en [docs/architecture.md](docs/architecture.md).
-
-## Instalación rápida
+## Cómo arrancarlo
 
 Requisitos: Node 22.12+, pnpm 12, [uv](https://docs.astral.sh/uv/), Docker (o un PostgreSQL 15+ propio).
 
@@ -57,7 +78,8 @@ pnpm dev                  # web en http://localhost:3000 + recopilador + motor
 ¿Aún sin credenciales? Prueba la **demo simulada** (canales sintéticos claramente marcados, base de datos separada `chosview_sim`):
 
 ```bash
-pnpm dev -- --sim
+pnpm dev -- --sim              # empieza a registrar desde cero
+pnpm dev -- --sim --history    # con 48 h de sesiones ya registradas
 ```
 
 Producción con Docker:
@@ -68,7 +90,24 @@ docker compose up -d --build
 
 Configura las credenciales siguiendo [docs/credentials.md](docs/credentials.md). Despliegue, actualizaciones y recuperación: [docs/deployment.md](docs/deployment.md).
 
-## Calidad
+## Cómo está organizado
+
+```
+apps/web                    Next.js 16 (React 19, TypeScript estricto, Tailwind 4, ECharts 6) — UI + API HTTP + webhooks + SSE
+services/collector          Node 24 — sondeo persistente, chat, tareas (análisis), retención, alertas
+services/forensic-engine    Python 3.13 + FastAPI + NumPy/SciPy/scikit-learn — motor estadístico sin estado
+packages/platform-adapters  Adaptadores Twitch/Kick/simulado con interfaz común
+packages/database           Esquema, migraciones SQL y repositorios (PostgreSQL 17)
+packages/shared-types       Tipos y esquemas zod compartidos
+research                    Catálogo de fuentes, procedimiento del laboratorio, informes de validación
+tests                       Unitarios, integración (PostgreSQL real) y E2E (Playwright)
+infrastructure              Dockerfiles
+docs                        Documentación
+```
+
+Detalle en [docs/architecture.md](docs/architecture.md).
+
+## Pruebas
 
 ```bash
 pnpm lint && pnpm typecheck && pnpm test     # ESLint, TS estricto, tests unitarios

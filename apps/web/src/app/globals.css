@@ -41,11 +41,12 @@
   --accent-ink: #ffffff;
   --accent-soft: rgba(183, 121, 31, 0.12);
   --danger: #c8333a;
-  --warn: #c76a12;
-  --ok: #1f8a5b;
+  --warn: #a5500a;
+  --ok: #187349;
+  --twitch-ink: #7431d9;
   --kick-ink: #2a7d0a;
-  --sev-mild: #a8841c;
-  --sev-moderate: #c76a12;
+  --sev-mild: #7d6110;
+  --sev-moderate: #a5500a;
   --sev-significant: #c8333a;
   --focus: #2f5fd0;
   color-scheme: light;
@@ -68,6 +69,7 @@
   --color-warn: var(--warn);
   --color-ok: var(--ok);
   --color-twitch: var(--twitch);
+  --color-twitch-ink: var(--twitch-ink);
   --color-kick: var(--kick);
   --color-kick-ink: var(--kick-ink);
   --font-sans: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;

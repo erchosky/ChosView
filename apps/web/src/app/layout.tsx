@@ -67,7 +67,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
                 {simulated && (
                   <span
                     title="Instancia en modo simulado: los datos son sintéticos"
-                    className="rounded-full border border-danger/60 px-2 text-[11.5px] leading-5 font-medium text-danger"
+                    className="rounded-full border border-danger/60 px-2 max-sm:hidden text-[11.5px] leading-5 font-medium text-danger"
                   >
                     simulado
                   </span>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { packSeries, unpackSeries } from '../../apps/web/src/lib/trace.ts';
+import { packSeries, unpackSeries, breakGaps } from '../../apps/web/src/lib/trace.ts';
 
 describe('packed chart series', () => {
   it('round-trips points at second precision and keeps stale indices', () => {
@@ -38,5 +38,19 @@ describe('packed chart series', () => {
 
   it('handles an empty series', () => {
     expect(unpackSeries(packSeries([]))).toEqual([]);
+  });
+});
+
+describe('breakGaps', () => {
+  const min = 60_000;
+  it('breaks the line between sessions and keeps every sample', () => {
+    const pts: [number, number][] = [0, 1, 2, 3, 63, 64].map((m) => [m * min, 100 + m]);
+    const out = breakGaps(pts);
+    expect(out.filter((p) => p[1] === null)).toEqual([[4 * min, null]]);
+    expect(out.filter((p) => p[1] !== null)).toEqual(pts);
+  });
+  it('leaves a continuous trace untouched', () => {
+    const pts: [number, number][] = [0, 7, 14, 28].map((m) => [m * min, 1]);
+    expect(breakGaps(pts)).toEqual(pts);
   });
 });

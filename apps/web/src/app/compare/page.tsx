@@ -6,6 +6,7 @@ import {
   latestRuns,
   rangeStats,
   isUuid,
+  listJobs,
 } from '@chosview/database';
 import { ComparePicker } from '@/components/ComparePicker';
 import { RangePicker } from '@/components/RangePicker';
@@ -33,7 +34,15 @@ export default async function Compare({
   const mode = (sp.mode && sp.mode in MODES ? sp.mode : 'abs') as keyof typeof MODES;
   const range = resolveRange(sp);
   const sql = db();
-  const channels = await getChannelsByIds(sql, ids);
+  const [channels, jobs] = await Promise.all([getChannelsByIds(sql, ids), listJobs(sql)]);
+  // One-click suggestions: channels this instance already records, live ones first.
+  const suggestions =
+    ids.length < 6
+      ? jobs
+          .filter((j) => j.status === 'active' && !ids.includes(j.channel_id))
+          .sort((a, b) => Number(b.is_live) - Number(a.is_live))
+          .slice(0, 8)
+      : [];
   const ordered = ids
     .map((id) => channels.find((c) => c.id === id))
     .filter((c): c is NonNullable<typeof c> => Boolean(c));
@@ -79,6 +88,11 @@ export default async function Compare({
       ),
     };
   });
+  const withChannel = (id: string) => {
+    const q = new URLSearchParams(Object.entries(sp).filter((e): e is [string, string] => Boolean(e[1])));
+    q.set('c', [...ids, id].join(','));
+    return `/compare?${q}`;
+  };
   const modeLink = (m: keyof typeof MODES) => {
     const q = new URLSearchParams({
       ...Object.fromEntries(Object.entries(sp).filter(([, v]) => v)),
@@ -106,6 +120,22 @@ export default async function Compare({
         actions={<RangePicker current={range.key} />}
       />
       <ComparePicker ids={ids} />
+      {suggestions.length > 0 && (
+        <nav aria-label="Canales monitorizados" className="flex flex-wrap items-center gap-2">
+          <span className="text-[13px] text-muted">Ya los registras:</span>
+          {suggestions.map((j) => (
+            <Link
+              key={j.channel_id}
+              href={withChannel(j.channel_id)}
+              scroll={false}
+              className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-line-strong bg-surface px-2.5 text-[13px] hover:border-accent"
+            >
+              <PlatformMark platform={j.platform_id} withName={false} />
+              {j.display_name}
+            </Link>
+          ))}
+        </nav>
+      )}
       {crossPlatform && (
         <Notice tone="warn">
           Estás comparando Twitch y Kick. Cada plataforma define y actualiza su contador de espectadores de
@@ -115,7 +145,8 @@ export default async function Compare({
       )}
       {ordered.length === 0 ? (
         <Empty title="Añade al menos un canal">
-          Busca canales arriba. Solo se comparan muestras recopiladas por ChosView en el periodo elegido.
+          Búscalo arriba o elige uno de los que ya registras. Solo se comparan muestras recopiladas por
+          ChosView en el periodo elegido.
         </Empty>
       ) : (
         <>

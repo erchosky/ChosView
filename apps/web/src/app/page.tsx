@@ -32,7 +32,7 @@ export default async function Home() {
 
   return (
     <div className="space-y-8">
-      <section className="trace-grid relative -mx-4 overflow-visible rounded-none border-y border-line px-4 pt-12 pb-28 lg:mx-0 lg:rounded-[14px] lg:border lg:px-10">
+      <section className="trace-grid relative -mx-4 overflow-visible rounded-none border-y border-line px-4 pt-12 pb-32 lg:mx-0 lg:rounded-[14px] lg:border lg:px-10">
         <HeroTrace values={trace} />
         <div className="relative z-10 max-w-[760px]">
           <h1 className="text-[2.35rem] leading-[1.08] font-semibold tracking-[-0.025em] text-balance sm:text-[2.9rem]">

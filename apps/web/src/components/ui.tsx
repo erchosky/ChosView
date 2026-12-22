@@ -48,9 +48,9 @@ export function Panel({
   return (
     <section id={id} className={cx('rounded-[10px] border border-line bg-surface', className)}>
       {(title || aside) && (
-        <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line px-4 py-2.5">
           {title && <h2 className="text-[14px] font-semibold text-text">{title}</h2>}
-          {aside && <div className="flex items-center gap-2 text-sm text-muted">{aside}</div>}
+          {aside && <div className="flex max-w-full items-center gap-2 text-sm text-muted">{aside}</div>}
         </div>
       )}
       <div className={pad ? 'p-4' : ''}>{children}</div>
@@ -118,7 +118,7 @@ export function PlatformMark({
         className={cx('inline-block rounded-[3px]', dot, size === 'md' ? 'size-2.5' : 'size-2')}
       />
       {withName && (
-        <span className={platform === 'twitch' ? 'text-twitch' : 'text-kick-ink'}>
+        <span className={platform === 'twitch' ? 'text-twitch-ink' : 'text-kick-ink'}>
           {platform === 'twitch' ? 'Twitch' : 'Kick'}
         </span>
       )}

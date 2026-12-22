@@ -1,5 +1,5 @@
 'use client';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import type { ChannelSummary } from '@chosview/shared-types';
 import { Avatar, PlatformMark, btn, cx, field } from './ui';
@@ -7,6 +7,7 @@ import { Avatar, PlatformMark, btn, cx, field } from './ui';
 /** Adds channels to the comparison. Resolves search hits to ChosView ids via the profile endpoint. */
 export function ComparePicker({ ids }: { ids: string[] }) {
   const router = useRouter();
+  const sp = useSearchParams();
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<ChannelSummary[]>([]);
   const [err, setErr] = useState<string | null>(null);
@@ -35,7 +36,9 @@ export function ComparePicker({ ids }: { ids: string[] }) {
     const next = [...new Set([...ids, d.channel.id])].slice(0, 6);
     setQ('');
     setHits([]);
-    router.push(`/compare?c=${next.join(',')}`);
+    const params = new URLSearchParams(sp.toString());
+    params.set('c', next.join(','));
+    router.push(`/compare?${params}`);
   };
   return (
     <div className="relative max-w-[420px]">

@@ -42,3 +42,23 @@ export function unpackSeries(p: PackedSeries): [number, number][] {
   }
   return out;
 }
+
+const MIN_GAP_MS = 15 * 60_000;
+
+/**
+ * Inserts an empty point where the channel was offline or collection stopped, so the chart breaks the
+ * line instead of drawing an audience nobody measured. A gap is 3x the usual spacing, at least 15 min.
+ */
+export function breakGaps(points: [number, number][]): [number, number | null][] {
+  if (points.length < 3) return points;
+  const steps = points.slice(1).map((p, i) => p[0] - points[i]![0]);
+  const usual = [...steps].sort((a, b) => a - b)[Math.floor(steps.length / 2)]!;
+  const limit = Math.max(MIN_GAP_MS, usual * 3);
+  const out: [number, number | null][] = [];
+  points.forEach((p, i) => {
+    const prev = points[i - 1];
+    if (prev && p[0] - prev[0] > limit) out.push([prev[0] + usual, null]);
+    out.push(p);
+  });
+  return out;
+}

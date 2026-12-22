@@ -16,7 +16,7 @@ export function HeroTrace({ values }: { values: number[] }) {
     <svg
       viewBox={`0 0 ${w} ${h}`}
       preserveAspectRatio="none"
-      className="pointer-events-none absolute inset-x-0 bottom-0 h-[34%] w-full opacity-60"
+      className="pointer-events-none absolute inset-x-0 bottom-0 h-24 w-full opacity-70"
       aria-hidden
     >
       <polyline

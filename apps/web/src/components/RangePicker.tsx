@@ -30,7 +30,7 @@ export function RangePicker({ current }: { current: string }) {
       <div
         role="radiogroup"
         aria-label="Periodo"
-        className="inline-flex rounded-[6px] border border-line-strong p-0.5"
+        className="inline-flex max-w-full overflow-x-auto rounded-[6px] border border-line-strong p-0.5 whitespace-nowrap"
       >
         {OPTS.map(([k, label]) => (
           <button

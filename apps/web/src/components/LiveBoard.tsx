@@ -138,7 +138,7 @@ const TileCard = memo(function TileCard({
     <li
       className={cx(
         'group rounded-[10px] border bg-surface p-4 transition-colors',
-        t.isLive ? 'border-line-strong hover:border-accent/60' : 'border-line opacity-75 hover:opacity-100',
+        t.isLive ? 'border-line-strong hover:border-accent/60' : 'border-line bg-surface-2',
       )}
     >
       <Link

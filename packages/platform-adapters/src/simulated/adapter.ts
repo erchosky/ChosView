@@ -120,9 +120,12 @@ export function simulatedViewers(
       // Implausibly stable plateau with tiny jitter.
       return minute < 5 ? Math.round(ch.base * (minute / 5)) : ch.base + Math.round(hashNoise(seed) * 3);
     case 'steps':
-      return Math.round(ch.base * ramp + Math.floor(minute / 30) * 500 + noise(4));
+      return Math.max(0, Math.round(ch.base * ramp + Math.floor(minute / 30) * 500 + noise(4)));
     case 'periodic':
-      return Math.round(ch.base * ramp + 400 * (minute % 20 < 10 ? 1 : 0) + noise(Math.sqrt(ch.base)));
+      return Math.max(
+        0,
+        Math.round(ch.base * ramp + 400 * (minute % 20 < 10 ? 1 : 0) + noise(Math.sqrt(ch.base))),
+      );
   }
 }
 
