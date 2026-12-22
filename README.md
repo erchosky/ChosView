@@ -4,8 +4,8 @@
 
 ![Ficha de un canal con sus estadísticas y la audiencia de cada sesión](docs/capturas/canal.webp)
 
-| Estado | Dónde funciona | Hecho con |
-| --- | --- | --- |
+| Estado                 | Dónde funciona                     | Hecho con                                                          |
+| ---------------------- | ---------------------------------- | ------------------------------------------------------------------ |
 | 👌🏼 Hecho y funcionando | Navegador, con servicios en Docker | Next.js, TypeScript, PostgreSQL, Python (FastAPI, SciPy) y ECharts |
 
 Plataforma de código abierto para **investigar, monitorizar y auditar estadísticamente** las audiencias de Twitch y Kick a partir de fuentes oficiales.
@@ -42,7 +42,7 @@ Busca cualquier canal por nombre o URL, consulta sus datos públicos, empieza a 
 
 <img src="docs/capturas/movil.webp" alt="Ficha de un canal en el móvil" width="300">
 
-*Capturas del modo simulado: los canales y las cifras son sintéticos y la propia app lo avisa en rojo.*
+_Capturas del modo simulado: los canales y las cifras son sintéticos y la propia app lo avisa en rojo._
 
 ## Qué puedes hacer
 

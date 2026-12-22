@@ -9,7 +9,7 @@ Ejecutado el 2026-12-22 en macOS (Apple Silicon), Node 26, Python 3.13, PostgreS
 | TypeScript estricto (5 paquetes, `noUncheckedIndexedAccess`) | `pnpm typecheck`                    | 0 errores                                         |
 | Unitarios TS                                                 | `pnpm test`                         | **68/68**                                         |
 | Integración (PostgreSQL real + motor real)                   | `pnpm test:integration`             | **18/18**                                         |
-| Motor forense (pytest + ruff)                                | `pnpm test:engine`                  | **45/45**                            |
+| Motor forense (pytest + ruff)                                | `pnpm test:engine`                  | **45/45**                                         |
 | E2E (Playwright, Chromium escritorio + Pixel 7)              | `pnpm test:e2e`                     | **15/15** (incluye el flujo completo de operador) |
 | Build de producción Next.js                                  | `pnpm --filter @chosview/web build` | OK, 35 rutas                                      |
 | Imágenes Docker y stack completo                             | `docker compose up -d --build`      | web, recopilador, motor y Postgres _healthy_      |
