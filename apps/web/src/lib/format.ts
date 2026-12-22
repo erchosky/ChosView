@@ -1,9 +1,6 @@
 export const nf = new Intl.NumberFormat('es-ES');
 export const nf1 = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 });
 export const nf2 = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 });
-export const pct = new Intl.NumberFormat('es-ES', { style: 'percent', maximumFractionDigits: 0 });
-export const pct1 = new Intl.NumberFormat('es-ES', { style: 'percent', maximumFractionDigits: 1 });
-
 export function fmt(n: number | null | undefined, digits = 0): string {
   if (n === null || n === undefined || !Number.isFinite(n)) return '—';
   return digits === 0

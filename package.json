@@ -31,7 +31,6 @@
     "@chosview/platform-adapters": "workspace:*",
     "@chosview/shared-types": "workspace:*",
     "@eslint/js": "^10.0.1",
-    "@next/eslint-plugin-next": "16.5.3",
     "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "eslint": "^10.17.0",
