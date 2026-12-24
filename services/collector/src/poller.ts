@@ -2,6 +2,7 @@ import type { LiveStatus, Platform } from '@chosview/shared-types';
 import {
   type ClaimedJob,
   type LiveStateRow,
+  type NewSample,
   type SessionRow,
   type SettingsMap,
   type Sql,
@@ -11,7 +12,7 @@ import {
   createAlert,
   deleteChatSalt,
   enqueueTask,
-  failJob,
+  failJobs,
   getChannelById,
   getSettings,
   getWatchEntry,
@@ -19,7 +20,7 @@ import {
   lastSamples,
   liveSessionsFor,
   openSession,
-  recordSample,
+  recordSamples,
   refreshSessionAggregates,
   releaseJobs,
   setLiveStates,
@@ -74,14 +75,16 @@ interface PollContext {
 interface JobOutcome {
   /** null = leave the channel row untouched (offline not yet confirmed). */
   state: LiveStateRow | null;
+  /** Sample to store; written together with the rest of the batch. */
+  sample: NewSample | null;
   nextInSeconds: number;
 }
 
 const SETTINGS_TTL_MS = 60_000;
 
 /**
- * Polls one platform. Per batch: 1 claim + 1 API call + 1 live-session lookup + 1 bulk channel update
- * + 1 bulk job completion; per live channel in the steady state: 1 statement (recordSample).
+ * Polls one platform. Per batch: 1 claim + 1 API call + 1 live-session lookup + 1 bulk sample insert
+ * + 1 bulk channel update + 1 bulk job completion; per live channel in the steady state: no statements.
  */
 export class PlatformPoller {
   readonly stats: PollStats = { polls: 0, samples: 0, errors: 0, lastPollAt: null, lastError: null };
@@ -130,7 +133,11 @@ export class PlatformPoller {
           Math.ceil((e.retryAfterMs ?? 30_000) / 1000),
         );
       } else {
-        for (const j of jobs) await failJob(this.sql, j.id, (e as Error).message);
+        await failJobs(
+          this.sql,
+          jobs.map((j) => j.id),
+          (e as Error).message,
+        );
       }
       log.warn('poll failed', { platform: this.platform, jobs: jobs.length, error: (e as Error).message });
       return jobs.length;
@@ -141,31 +148,73 @@ export class PlatformPoller {
       this.sql,
       jobs.map((j) => j.channel_id),
     );
-    const outcomes: JobOutcome[] = [];
-    const done: { id: string; nextInSeconds: number }[] = [];
+    const handled: { job: ClaimedJob; outcome: JobOutcome }[] = [];
     for (const job of jobs) {
       try {
-        const o = await this.handle(
+        const outcome = await this.handle(
           job,
           live.value.get(job.platform_channel_id) ?? null,
           live,
           sessions.get(job.channel_id) ?? null,
         );
-        outcomes.push(o);
-        done.push({ id: job.id, nextInSeconds: o.nextInSeconds });
+        handled.push({ job, outcome });
       } catch (e) {
-        this.stats.errors++;
-        this.stats.lastError = (e as Error).message;
-        await failJob(this.sql, job.id, (e as Error).message);
-        log.error('job handling failed', { channel: job.login, error: (e as Error).message });
+        await this.jobFailed(job, e as Error);
       }
     }
+    const stored = await this.storeSamples(handled);
     await setLiveStates(
       this.sql,
-      outcomes.flatMap((o) => (o.state ? [o.state] : [])),
+      stored.flatMap(({ outcome }) => (outcome.state ? [outcome.state] : [])),
     );
-    await completeJobs(this.sql, done);
+    await completeJobs(
+      this.sql,
+      stored.map(({ job, outcome }) => ({ id: job.id, nextInSeconds: outcome.nextInSeconds })),
+    );
     return jobs.length;
+  }
+
+  private async jobFailed(job: ClaimedJob, e: Error): Promise<void> {
+    this.stats.errors++;
+    this.stats.lastError = e.message;
+    await failJobs(this.sql, [job.id], e.message);
+    log.error('job handling failed', { channel: job.login, error: e.message });
+  }
+
+  /**
+   * Stores the samples of the batch in one statement. If it is rejected, each sample is retried on its own
+   * so that one bad row only fails its own job. Returns the jobs that went well.
+   */
+  private async storeSamples<T extends { job: ClaimedJob; outcome: JobOutcome }>(handled: T[]): Promise<T[]> {
+    const samples = handled.flatMap(({ outcome }) => (outcome.sample ? [outcome.sample] : []));
+    try {
+      this.samplesStored(samples, await recordSamples(this.sql, samples));
+      return handled;
+    } catch (e) {
+      log.warn('bulk sample insert failed, retrying one by one', { error: (e as Error).message });
+    }
+    const ok: T[] = [];
+    for (const h of handled) {
+      try {
+        if (h.outcome.sample)
+          this.samplesStored([h.outcome.sample], await recordSamples(this.sql, [h.outcome.sample]));
+        ok.push(h);
+      } catch (e) {
+        await this.jobFailed(h.job, e as Error);
+      }
+    }
+    return ok;
+  }
+
+  private samplesStored(samples: NewSample[], inserted: Set<string>): void {
+    for (const s of samples) {
+      if (!inserted.has(s.channelId)) continue;
+      this.stats.samples++;
+      const values = this.recent.get(s.channelId)?.values;
+      if (!values) continue;
+      values.unshift(s.viewerCount);
+      values.length = Math.min(values.length, STALE_REPEAT_THRESHOLD);
+    }
   }
 
   private async handle(
@@ -207,10 +256,11 @@ export class PlatformPoller {
         await this.recordChanges(job, session, status, now, live.sourceId);
       }
 
+      let sample: NewSample | null = null;
       if (status.viewerCount !== null) {
         const previous = await this.recentValues(channelId, session.id);
         const verdict = staleVerdict(previous, status.viewerCount, live.cacheHeaders, job.live_interval_s);
-        const inserted = await recordSample(this.sql, {
+        sample = {
           channelId,
           sessionId: session.id,
           sampledAt: now,
@@ -220,12 +270,7 @@ export class PlatformPoller {
           isStale: verdict.stale,
           staleReason: verdict.reason,
           categoryId: status.categoryId,
-        });
-        if (inserted) {
-          this.stats.samples++;
-          previous.unshift(status.viewerCount);
-          previous.length = Math.min(previous.length, STALE_REPEAT_THRESHOLD);
-        }
+        };
       }
       await this.maybeProvisional(session.id);
       return {
@@ -237,6 +282,7 @@ export class PlatformPoller {
           categoryId: status.categoryId,
           categoryName: status.categoryName,
         },
+        sample,
         nextInSeconds: job.live_interval_s,
       };
     }
@@ -256,12 +302,12 @@ export class PlatformPoller {
       const lastAt = current.last_sample_at?.getTime() ?? current.started_at.getTime();
       if (misses < OFFLINE_CONFIRMATIONS && now.getTime() - lastAt <= 5 * job.live_interval_s * 1000) {
         // Not confirmed yet: keep the channel marked live and re-check soon.
-        return { state: null, nextInSeconds: Math.min(job.live_interval_s, 30) };
+        return { state: null, sample: null, nextInSeconds: Math.min(job.live_interval_s, 30) };
       }
       this.misses.delete(channelId);
       await this.endSession(job, current.id, now, 'absent_from_api');
     }
-    return { state: offline, nextInSeconds: job.offline_interval_s };
+    return { state: offline, sample: null, nextInSeconds: job.offline_interval_s };
   }
 
   /** Category/title changes and collection gaps (events), plus session metadata — only when something changed. */

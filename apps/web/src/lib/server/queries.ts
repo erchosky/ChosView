@@ -59,10 +59,14 @@ export async function recentSamples(channelId: string, minutes: number): Promise
 export async function sparklines(channelIds: string[], points = 60): Promise<Map<string, number[]>> {
   if (!channelIds.length) return new Map();
   const rows = await db()<{ channel_id: string; v: number[] }[]>`
-    SELECT channel_id, (array_agg(viewer_count ORDER BY sampled_at DESC))[1:${points}] AS v
-    FROM audience_samples WHERE channel_id = ANY(${channelIds}::uuid[]) AND sampled_at > now() - interval '6 hours'
-    GROUP BY channel_id`;
-  return new Map(rows.map((r) => [r.channel_id, [...r.v].reverse()]));
+    SELECT c.id AS channel_id, s.v FROM unnest(${channelIds}::uuid[]) AS c(id)
+    CROSS JOIN LATERAL (
+      SELECT array_agg(viewer_count ORDER BY sampled_at) AS v FROM (
+        SELECT viewer_count, sampled_at FROM audience_samples
+        WHERE channel_id = c.id AND sampled_at > now() - interval '6 hours'
+        ORDER BY sampled_at DESC LIMIT ${points}) x) s
+    WHERE s.v IS NOT NULL`;
+  return new Map(rows.map((r) => [r.channel_id, r.v]));
 }
 
 type GlobalCounts = {

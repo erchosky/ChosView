@@ -36,16 +36,22 @@ export async function insertSample(sql: AnySql, s: NewSample): Promise<boolean> 
 }
 
 /**
- * Hot path of the collector: inserts a sample, updates the session aggregates incrementally and
- * notifies real-time listeners, all in ONE round trip. Returns false for duplicates (same second).
+ * Hot path of the collector: inserts the samples of a polling batch (one per channel), updates the session
+ * aggregates incrementally and notifies real-time listeners, all in ONE round trip and one commit. Returns
+ * the ids of the channels whose sample was stored (duplicates of the same second are skipped).
  * Exact aggregates are recomputed once when the session closes (refreshSessionAggregates).
  */
-export async function recordSample(sql: AnySql, s: NewSample): Promise<boolean> {
-  const at = new Date(Math.floor(s.sampledAt.getTime() / 1000) * 1000);
-  const [r] = await sql<{ inserted: number }[]>`
+export async function recordSamples(sql: AnySql, samples: NewSample[]): Promise<Set<string>> {
+  if (!samples.length) return new Set();
+  const rows = await sql<{ channel_id: string }[]>`
     WITH ins AS (
       INSERT INTO audience_samples (channel_id, session_id, sampled_at, viewer_count, source_id, fetch_latency_ms, is_stale, stale_reason, category_id)
-      VALUES (${s.channelId}, ${s.sessionId}, ${at}, ${s.viewerCount}, ${s.sourceId}, ${s.latencyMs}, ${s.isStale}, ${s.staleReason}, ${s.categoryId})
+      SELECT * FROM unnest(
+        ${samples.map((s) => s.channelId)}::uuid[], ${samples.map((s) => s.sessionId)}::uuid[],
+        ${samples.map((s) => new Date(Math.floor(s.sampledAt.getTime() / 1000) * 1000).toISOString())}::timestamptz[],
+        ${samples.map((s) => s.viewerCount)}::int[], ${samples.map((s) => s.sourceId)}::text[],
+        ${samples.map((s) => s.latencyMs)}::int[], ${samples.map((s) => s.isStale)}::bool[],
+        ${samples.map((s) => s.staleReason)}::text[], ${samples.map((s) => s.categoryId)}::text[])
       ON CONFLICT (channel_id, sampled_at) DO NOTHING
       RETURNING channel_id, session_id, sampled_at, viewer_count, is_stale
     ), upd AS (
@@ -56,12 +62,16 @@ export async function recordSample(sql: AnySql, s: NewSample): Promise<boolean> 
         first_sample_at = LEAST(COALESCE(ss.first_sample_at, ins.sampled_at), ins.sampled_at),
         last_sample_at = GREATEST(COALESCE(ss.last_sample_at, ins.sampled_at), ins.sampled_at)
       FROM ins WHERE ss.id = ins.session_id
-      RETURNING ss.id
     )
-    SELECT (SELECT count(*) FROM ins)::int AS inserted,
-           (SELECT count(*) FROM upd)::int AS updated,
-           (SELECT pg_notify('chosview_samples', json_build_object('c', channel_id, 'v', viewer_count, 't', sampled_at, 's', is_stale)::text) FROM ins) AS notified`;
-  return (r?.inserted ?? 0) > 0;
+    SELECT channel_id,
+           pg_notify('chosview_samples', json_build_object('c', channel_id, 'v', viewer_count, 't', sampled_at, 's', is_stale)::text) AS notified
+    FROM ins`;
+  return new Set(rows.map((r) => r.channel_id));
+}
+
+/** Single-sample version of recordSamples; returns false for duplicates (same second). */
+export async function recordSample(sql: AnySql, s: NewSample): Promise<boolean> {
+  return (await recordSamples(sql, [s])).size > 0;
 }
 
 export async function lastSamples(sql: AnySql, channelId: string, n: number): Promise<SampleRow[]> {

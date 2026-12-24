@@ -175,30 +175,40 @@ export interface ExplorerQuery {
 
 export async function listKnownChannels(sql: AnySql, opts: ExplorerQuery): Promise<ExplorerRow[]> {
   const like = '%' + escapeLike(opts.q) + '%';
+  // The id breaks ties, so rows do not repeat or go missing between pages.
   const order =
     opts.sort === 'name'
-      ? sql`c.login ASC`
+      ? sql`c.login ASC, c.id`
       : opts.sort === 'score'
-        ? sql`r.score DESC NULLS LAST`
+        ? sql`r.score DESC NULLS LAST, c.id`
         : opts.sort === 'recent'
-          ? sql`c.last_refreshed_at DESC`
-          : sql`c.is_live DESC NULLS LAST, c.last_viewer_count DESC NULLS LAST`;
+          ? sql`c.last_refreshed_at DESC, c.id`
+          : sql`c.is_live DESC NULLS LAST, c.last_viewer_count DESC NULLS LAST, c.id`;
+  const lastRun = sql`
+    LEFT JOIN LATERAL (SELECT score, classification FROM analysis_runs ar WHERE ar.channel_id = c.id
+                       ORDER BY created_at DESC LIMIT 1) r ON true`;
+  // Pick the page first: per-channel aggregates are then computed for its rows only, not for every channel.
   return sql<ExplorerRow[]>`
-    SELECT c.*, COALESCE(m.status = 'active', false) AS monitored, (w.id IS NOT NULL) AS watchlisted,
+    WITH page AS MATERIALIZED (
+      SELECT c.id, COALESCE(m.status = 'active', false) AS monitored
+      FROM channels c
+      LEFT JOIN monitoring_jobs m ON m.channel_id = c.id
+      ${opts.sort === 'score' ? lastRun : sql``}
+      WHERE (${opts.platform} = 'all' OR c.platform_id = ${opts.platform})
+        AND (NOT ${opts.liveOnly} OR c.is_live IS TRUE)
+        AND (NOT ${opts.monitoredOnly} OR m.status = 'active')
+        AND (lower(c.login) LIKE ${like} OR lower(c.display_name) LIKE ${like})
+        AND c.login NOT LIKE '%~%'
+      ORDER BY ${order}
+      LIMIT ${opts.limit} OFFSET ${opts.offset}
+    )
+    SELECT c.*, page.monitored, (w.id IS NOT NULL) AS watchlisted,
       COALESCE(st.sessions, 0) AS sessions, COALESCE(st.samples, 0) AS samples,
       r.score AS last_score, r.classification AS last_classification
-    FROM channels c
-    LEFT JOIN monitoring_jobs m ON m.channel_id = c.id
+    FROM page JOIN channels c ON c.id = page.id
     LEFT JOIN watchlist_entries w ON w.channel_id = c.id
     LEFT JOIN LATERAL (SELECT count(*)::int AS sessions, sum(sample_count)::int AS samples
                        FROM stream_sessions s WHERE s.channel_id = c.id) st ON true
-    LEFT JOIN LATERAL (SELECT score, classification FROM analysis_runs ar WHERE ar.channel_id = c.id
-                       ORDER BY created_at DESC LIMIT 1) r ON true
-    WHERE (${opts.platform} = 'all' OR c.platform_id = ${opts.platform})
-      AND (NOT ${opts.liveOnly} OR c.is_live IS TRUE)
-      AND (NOT ${opts.monitoredOnly} OR m.status = 'active')
-      AND (lower(c.login) LIKE ${like} OR lower(c.display_name) LIKE ${like})
-      AND c.login NOT LIKE '%~%'
-    ORDER BY ${order}
-    LIMIT ${opts.limit} OFFSET ${opts.offset}`;
+    ${lastRun}
+    ORDER BY ${order}`;
 }

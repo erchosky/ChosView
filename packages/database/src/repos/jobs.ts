@@ -127,12 +127,13 @@ export async function completeJobs(
 }
 
 /** Exponential backoff (capped at 15 min). After 20 consecutive failures the job is parked in 'error'. */
-export async function failJob(sql: AnySql, jobId: string, error: string): Promise<void> {
+export async function failJobs(sql: AnySql, jobIds: string[], error: string): Promise<void> {
+  if (!jobIds.length) return;
   await sql`UPDATE monitoring_jobs SET locked_by = NULL, locked_until = NULL, last_run_at = now(),
             consecutive_errors = consecutive_errors + 1, last_error = ${error.slice(0, 500)},
             status = CASE WHEN consecutive_errors + 1 >= 20 THEN 'error' ELSE status END,
             next_run_at = now() + make_interval(secs => LEAST(900, 30 * power(2, LEAST(consecutive_errors, 5)))::int)
-            WHERE id = ${jobId}`;
+            WHERE id = ANY(${jobIds}::uuid[])`;
 }
 
 export async function releaseJob(sql: AnySql, jobId: string, retryInSeconds: number): Promise<void> {

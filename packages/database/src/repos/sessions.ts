@@ -45,10 +45,10 @@ export async function recentSessionsFor(
   const out = new Map<string, SessionRow[]>();
   if (!channelIds.length) return out;
   const rows = await sql<SessionRow[]>`
-    SELECT * FROM (
-      SELECT s.*, row_number() OVER (PARTITION BY s.channel_id ORDER BY s.started_at DESC) AS rn
-      FROM stream_sessions s WHERE s.channel_id = ANY(${channelIds}::uuid[])
-    ) x WHERE rn <= ${perChannel} ORDER BY channel_id, started_at DESC`;
+    SELECT s.* FROM unnest(${[...new Set(channelIds)]}::uuid[]) AS c(id)
+    CROSS JOIN LATERAL (SELECT * FROM stream_sessions WHERE channel_id = c.id
+                        ORDER BY started_at DESC LIMIT ${perChannel}) s
+    ORDER BY s.channel_id, s.started_at DESC`;
   for (const r of rows) {
     const list = out.get(r.channel_id) ?? [];
     list.push(r);

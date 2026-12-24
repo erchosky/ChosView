@@ -1,4 +1,4 @@
-import { getAlert, isUuid } from '@chosview/database';
+import { type AlertRow, getAlert, isUuid } from '@chosview/database';
 import { db } from '@/lib/server/db';
 import { HttpError, rateLimit, route } from '@/lib/server/security';
 
@@ -6,6 +6,18 @@ export const dynamic = 'force-dynamic';
 
 const g = globalThis as unknown as { __chosviewSse?: number };
 const MAX_STREAMS = 300;
+
+/** Every connected client is notified of the same alert at once: they share a single lookup. */
+const alertLookups = new Map<string, Promise<AlertRow | null>>();
+function sharedAlert(id: string): Promise<AlertRow | null> {
+  let hit = alertLookups.get(id);
+  if (!hit) {
+    hit = getAlert(db(), id).catch(() => null);
+    alertLookups.set(id, hit);
+    setTimeout(() => alertLookups.delete(id), 5_000).unref();
+  }
+  return hit;
+}
 
 /**
  * Server-Sent Events: live samples (from the collector's NOTIFY chosview_samples) and new alerts.
@@ -71,7 +83,7 @@ export const GET = route(async (req: Request) => {
         if (wantAlerts) {
           subs.push(
             await sql.listen('chosview_alerts', async (id) => {
-              const a = await getAlert(sql, id).catch(() => null);
+              const a = await sharedAlert(id);
               if (a) send('alert', a);
             }),
           );
